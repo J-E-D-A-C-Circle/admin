@@ -18,6 +18,7 @@ import {
 } from '@/lib/ems-server';
 import { validateDispatchInput } from '@/lib/ems-dispatch-input';
 import { EMS_PURPOSES, monthLabel, formatGHS } from '@/lib/ems-constants';
+import { ensureCmsSchema } from '@/lib/ensureCmsSchema';
 
 const d = s.emsDispatches;
 
@@ -48,7 +49,7 @@ export async function GET(req: NextRequest) {
     }
 
     if (status === 'Pending' || status === 'Verified' || status === 'Rejected') conditions.push(eq(d.status, status));
-    if (purpose && (EMS_PURPOSES as readonly string[]).includes(purpose)) conditions.push(eq(d.purpose, purpose as any));
+    if (purpose && purpose !== 'ALL') conditions.push(eq(d.purpose, purpose));
     if (from && /^\d{4}-\d{2}-\d{2}$/.test(from)) conditions.push(gte(d.dispatchDate, new Date(`${from}T00:00:00`)));
     if (to && /^\d{4}-\d{2}-\d{2}$/.test(to)) {
       const end = new Date(`${to}T00:00:00`);
@@ -128,6 +129,8 @@ export async function POST(req: NextRequest) {
   try {
     const a = emsAuth(req, (p) => p.canCreateDispatch, 'Only Admin Officers can add dispatch records');
     if (a instanceof NextResponse) return a;
+
+    await ensureCmsSchema();
 
     const body = await req.json().catch(() => null);
     const v = validateDispatchInput(body);

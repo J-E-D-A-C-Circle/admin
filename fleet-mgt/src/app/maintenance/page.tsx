@@ -13,8 +13,17 @@ import {
 } from 'lucide-react';
 import { useFleet } from '@/context/FleetContext';
 import { MaintenanceLog } from '@/types/fleet';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
+import { useToast } from '@/components/ui/toast';
 
 export default function MaintenancePage() {
+  const toast = useToast();
   const { 
     vehicles, 
     maintenanceLogs, 
@@ -85,6 +94,7 @@ export default function MaintenancePage() {
     };
 
     addMaintenance(newLog);
+    toast.success(`Maintenance record "${newLog.serviceType}" saved.`, 'Maintenance Logged');
     setIsAddMaintenanceOpen(false);
 
     // Reset Form
@@ -110,6 +120,7 @@ export default function MaintenancePage() {
     const partsArray = partsIn ? partsIn.split(',').map(p => p.trim()).filter(Boolean) : [];
     const otherWork = prompt('Other work done not in list:', log.otherWorkDone || '');
     resolveMaintenance(logId, Number(confirmCost) || log.cost, partsArray, otherWork || undefined);
+    toast.success(`Service "${log.serviceType}" marked as completed.`, 'Maintenance Completed');
   };
 
   // Filter list
@@ -187,16 +198,16 @@ export default function MaintenancePage() {
                   />
                 </div>
                 
-                <select 
-                  className="form-select"
-                  style={{ fontSize: '0.75rem', width: '130px', padding: '8px 12px' }}
-                  value={maintenanceStatusFilter}
-                  onChange={(e) => setMaintenanceStatusFilter(e.target.value)}
-                >
-                  <option value="All">All Statuses</option>
-                  <option value="Pending">Pending</option>
-                  <option value="Completed">Completed</option>
-                </select>
+                <Select value={maintenanceStatusFilter} onValueChange={setMaintenanceStatusFilter}>
+                  <SelectTrigger style={{ fontSize: '0.75rem', width: '145px' }}>
+                    <SelectValue placeholder="All Statuses" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="All">All Statuses</SelectItem>
+                    <SelectItem value="Pending">Pending</SelectItem>
+                    <SelectItem value="Completed">Completed</SelectItem>
+                  </SelectContent>
+                </Select>
 
                 <button 
                   onClick={() => {
@@ -316,15 +327,19 @@ export default function MaintenancePage() {
               <div className="form-grid-2">
                 <div className="form-row">
                   <label>Select Vehicle</label>
-                  <select 
-                    className="form-select"
+                  <Select
                     value={maintenanceForm.vehicleId}
-                    onChange={(e) => setMaintenanceForm(prev => ({ ...prev, vehicleId: e.target.value }))}
+                    onValueChange={(val) => setMaintenanceForm(prev => ({ ...prev, vehicleId: val }))}
                   >
-                    {vehicles.map(v => (
-                      <option key={v.id} value={v.id}>{v.plateNumber} - {v.make} {v.model}</option>
-                    ))}
-                  </select>
+                    <SelectTrigger>
+                      <SelectValue placeholder="Choose vehicle" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {vehicles.map(v => (
+                        <SelectItem key={v.id} value={v.id}>{v.plateNumber} - {v.make} {v.model}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
                 </div>
                 <div className="form-row">
                   <label>Service Date</label>
@@ -341,15 +356,19 @@ export default function MaintenancePage() {
               <div className="form-grid-2">
                 <div className="form-row">
                   <label>Service Category / Operation</label>
-                  <select 
-                    className="form-select"
+                  <Select
                     value={maintenanceForm.serviceType}
-                    onChange={(e) => setMaintenanceForm(prev => ({ ...prev, serviceType: e.target.value }))}
+                    onValueChange={(val) => setMaintenanceForm(prev => ({ ...prev, serviceType: val }))}
                   >
-                    {cmsData.serviceTypes.map(st => (
-                      <option key={st} value={st}>{st}</option>
-                    ))}
-                  </select>
+                    <SelectTrigger>
+                      <SelectValue placeholder="Choose service category" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {cmsData.serviceTypes.map(st => (
+                        <SelectItem key={st} value={st}>{st}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
                 </div>
                 <div className="form-row">
                   <label>Operational Cost (GHS)</label>
@@ -366,14 +385,18 @@ export default function MaintenancePage() {
 
               <div className="form-row">
                 <label>Status</label>
-                <select 
-                  className="form-select"
+                <Select
                   value={maintenanceForm.status}
-                  onChange={(e) => setMaintenanceForm(prev => ({ ...prev, status: e.target.value as 'Pending' | 'Completed' }))}
+                  onValueChange={(val) => setMaintenanceForm(prev => ({ ...prev, status: val as 'Pending' | 'Completed' }))}
                 >
-                  <option value="Completed">Completed (Swaps & charges logged immediately)</option>
-                  <option value="Pending">Pending (Scheduled / Upcoming repair alert)</option>
-                </select>
+                  <SelectTrigger>
+                    <SelectValue placeholder="Select status" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="Completed">Completed (Swaps &amp; charges logged immediately)</SelectItem>
+                    <SelectItem value="Pending">Pending (Scheduled / Upcoming repair alert)</SelectItem>
+                  </SelectContent>
+                </Select>
               </div>
 
               {/* Replaced Parts selection */}

@@ -22,7 +22,17 @@ INSERT INTO `dms_regions` (`id`, `name`, `code`) VALUES
 (3, 'Western Region', 'WR'),
 (4, 'Northern Region', 'NR'),
 (5, 'Eastern Region', 'ER'),
-(6, 'Central Region', 'CR')
+(6, 'Central Region', 'CR'),
+(7, 'Volta Region', 'VOL'),
+(8, 'Bono Region', 'BON'),
+(9, 'Bono East Region', 'BOE'),
+(10, 'Ahafo Region', 'AHA'),
+(11, 'Western North Region', 'WNR'),
+(12, 'Oti Region', 'OTI'),
+(13, 'Savannah Region', 'SAV'),
+(14, 'North East Region', 'NER'),
+(15, 'Upper East Region', 'UER'),
+(16, 'Upper West Region', 'UWR')
 ON DUPLICATE KEY UPDATE `name` = VALUES(`name`);
 
 -- 2. STATIONS (OFFICES)
@@ -48,10 +58,28 @@ INSERT INTO `dms_stations` (`id`, `name`, `code`, `location`, `region_id`) VALUE
 (4, 'Kumasi Station', 'KUM-01', 'Adum, Kumasi', 2),
 (5, 'Takoradi Station', 'TAK-01', 'Harbour Area, Takoradi', 3),
 (6, 'Tamale Station', 'TAM-01', 'Hospital Road, Tamale', 4),
-(7, 'Sunyani Station', 'SUN-01', 'Commercial Area, Sunyani', 2),
+(7, 'Sunyani Station', 'SUN-01', 'Commercial Area, Sunyani', 8),
 (8, 'Koforidua Station', 'KOF-01', 'Central Business District, Koforidua', 5),
-(9, 'Cape Coast Station', 'CAP-01', 'Kotokuraba Road, Cape Coast', 6)
-ON DUPLICATE KEY UPDATE `name` = VALUES(`name`);
+(9, 'Cape Coast Station', 'CAP-01', 'Kotokuraba Road, Cape Coast', 6),
+(10, 'DVLA National Head Office', 'HQ-CAN', 'Jawaharlal Nehru Road, Cantonments, Accra', 1),
+(11, 'Amasaman Station', 'AMA-01', 'Accra-Nsawam Road, Ga West', 1),
+(12, 'Madina Station', 'MAD-01', 'Atomic Junction, Madina', 1),
+(13, 'Obuasi Station', 'OBU-01', 'Near AGA Central Sports Club, Obuasi', 2),
+(14, 'Mampong Station', 'MAM-01', 'Mampong Scarp Road, Ashanti North', 2),
+(15, 'Nkawkaw Station', 'NKA-01', 'Kumasi-Accra By-pass Road, Nkawkaw', 5),
+(16, 'Tarkwa Station', 'TAR-01', 'UMaT Enclave, Tarkwa', 3),
+(17, 'Winneba Station', 'WIN-01', 'Winneba Junction, Effutu', 6),
+(18, 'Ho Station', 'HO-01', 'Civic Centre Road, Ho', 7),
+(19, 'Aflao Station', 'AFL-01', 'Togo Border Enclave, Aflao', 7),
+(20, 'Techiman Station', 'TEC-01', 'Commercial Market Highway, Techiman', 9),
+(21, 'Goaso Station', 'GOA-01', 'Regional Coordinating Council Corridor, Goaso', 10),
+(22, 'Sefwi Wiawso Station', 'SEF-01', 'Dwenase Road, Sefwi Wiawso', 11),
+(23, 'Dambai Station', 'DAM-01', 'Lakeside Administrative Enclave, Dambai', 12),
+(24, 'Damongo Station', 'DMG-01', 'Mole National Park Road, Damongo', 13),
+(25, 'Nalerigu Station', 'NAL-01', 'Gambaga Escarpment Way, Nalerigu', 14),
+(26, 'Bolgatanga Station', 'BOL-01', 'Navrongo Road, Bolgatanga', 15),
+(27, 'Wa Station', 'WA-01', 'Kambali Residential Area, Wa', 16)
+ON DUPLICATE KEY UPDATE `name` = VALUES(`name`), `region_id` = VALUES(`region_id`);
 
 -- 2b. EMS DEPARTMENTS (units under a station)
 CREATE TABLE IF NOT EXISTS `ems_departments` (

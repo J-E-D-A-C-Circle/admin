@@ -38,7 +38,7 @@ CREATE TABLE `asset_categories` (
 
 LOCK TABLES `asset_categories` WRITE;
 /*!40000 ALTER TABLE `asset_categories` DISABLE KEYS */;
-INSERT INTO `asset_categories` VALUES (1,'IT Equipment','IT'),(2,'Furniture','FUR'),(3,'Vehicles','VEH'),(4,'Electrical Equipment','ELE'),(5,'Security Equipment','SEC'),(6,'Office Equipment','OFF'),(7,'Stationary','STN');
+INSERT INTO `asset_categories` VALUES (1,'IT Equipment','IT'),(2,'Furniture','FUR'),(3,'Vehicles','VEH'),(4,'Electrical Equipment','ELE'),(5,'Security Equipment','SEC'),(6,'Office Equipment','OFF'),(7,'Stationary','STN'),(8,'Biometric & Licensing','BIO'),(9,'Vehicle Inspection','INS'),(10,'Communication Equipment','COM'),(11,'Building & Infrastructure','BLD');
 /*!40000 ALTER TABLE `asset_categories` ENABLE KEYS */;
 UNLOCK TABLES;
 
@@ -99,7 +99,7 @@ CREATE TABLE `asset_subcategories` (
 
 LOCK TABLES `asset_subcategories` WRITE;
 /*!40000 ALTER TABLE `asset_subcategories` DISABLE KEYS */;
-INSERT INTO `asset_subcategories` VALUES (1,1,'Laptop','LAP'),(2,1,'Desktop','DES'),(3,1,'Printer','PRI'),(4,1,'Router','RTR'),(5,1,'Switch','SWT'),(6,1,'Server','SRV'),(7,2,'Chair','CHA'),(8,2,'Table','TAB'),(9,2,'Cabinet','CAB'),(10,3,'Pickup','PIC'),(11,3,'SUV','SUV'),(12,3,'Motorcycle','MOT'),(13,4,'Generator','GEN'),(14,4,'UPS','UPS'),(15,4,'Air Conditioner','AC'),(16,5,'CCTV Camera','CCT'),(17,5,'Access Control','ACS'),(18,5,'Metal Detector','MET'),(19,6,'Shredder','SHR'),(20,6,'Projector','PRJ'),(21,7,'Paper & Envelopes','PAP'),(22,7,'Toners & Ink','TON'),(23,7,'Pens & Markers','PEN'),(24,7,'Files & Folders','FIL'),(25,7,'Forms & Registers','FRM');
+INSERT INTO `asset_subcategories` VALUES (1,1,'Laptop','LAP'),(2,1,'Desktop','DES'),(3,1,'Printer','PRI'),(4,1,'Router','RTR'),(5,1,'Switch','SWT'),(6,1,'Server','SRV'),(7,2,'Chair','CHA'),(8,2,'Table','TAB'),(9,2,'Cabinet','CAB'),(10,3,'Pickup','PIC'),(11,3,'SUV','SUV'),(12,3,'Motorcycle','MOT'),(13,4,'Generator','GEN'),(14,4,'UPS','UPS'),(15,4,'Air Conditioner','AC'),(16,5,'CCTV Camera','CCT'),(17,5,'Access Control','ACS'),(18,5,'Metal Detector','MET'),(19,6,'Shredder','SHR'),(20,6,'Projector','PRJ'),(21,7,'Paper & Envelopes','PAP'),(22,7,'Toners & Ink','TON'),(23,7,'Pens & Markers','PEN'),(24,7,'Files & Folders','FIL'),(25,7,'Forms & Registers','FRM'),(26,1,'Monitor','MON'),(27,1,'Tablet','TBL'),(28,1,'Scanner','SCN'),(29,2,'Office Desk','DSK'),(30,2,'Bookshelf & Rack','SHF'),(31,3,'Saloon Car','SAL'),(32,3,'Bus / Van','BUS'),(33,4,'Voltage Stabilizer','STB'),(34,4,'Refrigerator / Dispenser','FRG'),(35,5,'Fire Extinguisher','FIR'),(36,6,'Photocopier','PHC'),(37,6,'Binding Machine','BND'),(38,8,'Smart Card Printer','CRD'),(39,8,'Biometric Scanner','BMS'),(40,8,'Signature Pad','SIG'),(41,8,'ID Capture Camera','CAM'),(42,9,'Brake Tester','BRK'),(43,9,'Emission Analyzer','EMI'),(44,9,'Headlight Aligner','HDL'),(45,9,'Diagnostic Scanner (OBD)','OBD'),(46,10,'IP Telephone','IPH'),(47,10,'Radio Transceiver','RAD'),(48,10,'PA & Queue System','PAS'),(49,11,'Solar Power System','SOL'),(50,11,'Water Storage & Pump','WAT'),(51,11,'Office Building / Structure','STR');
 /*!40000 ALTER TABLE `asset_subcategories` ENABLE KEYS */;
 UNLOCK TABLES;
 
@@ -215,8 +215,9 @@ CREATE TABLE `assets` (
   `region_id` int NOT NULL,
   `station_id` int NOT NULL,
   `department_id` int NOT NULL,
+  `sub_location` varchar(120) DEFAULT NULL,
   `assigned_employee_id` int DEFAULT NULL,
-  `status` enum('Active','Under_Maintenance','Damaged','Missing','Obsolete') NOT NULL DEFAULT 'Active',
+  `status` enum('Active','Under_Maintenance','Damaged','Obsolete','Auctioned') NOT NULL DEFAULT 'Active',
   `acquisition_date` datetime NOT NULL,
   `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
   `updated_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -232,7 +233,7 @@ CREATE TABLE `assets` (
 
 LOCK TABLES `assets` WRITE;
 /*!40000 ALTER TABLE `assets` DISABLE KEYS */;
-INSERT INTO `assets` VALUES ('DVLA-ELE-000001','150kVA Cummins Generator',4,13,'Cummins','C150D5','SN-CUMM-77332',NULL,NULL,NULL,NULL,1,1,8,NULL,'Active','2023-11-20 00:00:00','2026-10-27 11:42:07','2026-10-27 11:42:07','2026-01-10 00:00:00'),('DVLA-FUR-000001','Ergonomic Mesh Chair',2,7,'Orthofit','Task-X','SN-ORTO-00192',NULL,NULL,NULL,NULL,2,6,3,3,'Active','2025-03-10 00:00:00','2026-10-27 11:42:07','2026-10-27 11:42:07','2026-05-15 00:00:00'),('DVLA-IT-000001','HP ProBook 450 G8',1,1,'HP','ProBook 450 G8','5CD12345XYZ',NULL,NULL,NULL,NULL,1,1,5,2,'Active','2025-01-15 00:00:00','2026-10-27 11:42:07','2026-10-27 11:42:07','2026-04-10 00:00:00'),('DVLA-IT-000002','Cisco Catalyst 2960-L',1,5,'Cisco','2960-L 24-Port','SN-CSCO-998877',NULL,NULL,NULL,NULL,1,1,5,NULL,'Active','2025-01-15 00:00:00','2026-10-27 11:42:07','2026-10-27 11:42:07','2026-04-10 00:00:00'),('DVLA-IT-000003','Dell OptiPlex 7090 Desktop',1,2,'Dell','OptiPlex 7090','SN-DELL-88371',NULL,NULL,NULL,NULL,1,2,1,NULL,'Damaged','2025-02-10 00:00:00','2026-10-27 11:42:07','2026-10-27 11:42:07','2026-05-22 00:00:00'),('DVLA-IT-000004','Lenovo ThinkPad X1 Carbon',1,1,'Lenovo','X1 Carbon Gen 9','SN-LEN-9922881',NULL,NULL,NULL,NULL,1,1,7,NULL,'Missing','2025-05-15 00:00:00','2026-10-27 11:42:07','2026-10-27 11:42:07','2026-04-12 00:00:00'),('DVLA-SEC-000001','Hikvision IP Dome Camera',5,16,'Hikvision','DS-2CD2143G0','SN-HIK-554422',NULL,NULL,NULL,NULL,1,2,1,NULL,'Under_Maintenance','2025-07-15 00:00:00','2026-10-27 11:42:07','2026-10-27 11:42:07','2026-05-20 00:00:00'),('DVLA-VEH-000001','Toyota Hilux Double Cabin',3,10,'Toyota','Hilux 2.4L D-4D','ENG-TOY-8849201',NULL,NULL,NULL,NULL,4,11,8,4,'Active','2024-06-01 00:00:00','2026-10-27 11:42:07','2026-10-27 11:42:07','2026-03-20 00:00:00');
+INSERT INTO `assets` VALUES ('DVLA-ELE-000001','150kVA Cummins Generator',4,13,'Cummins','C150D5','SN-CUMM-77332',NULL,NULL,NULL,NULL,1,1,8,NULL,NULL,'Active','2023-11-20 00:00:00','2026-10-27 11:42:07','2026-10-27 11:42:07','2026-01-10 00:00:00'),('DVLA-FUR-000001','Ergonomic Mesh Chair',2,7,'Orthofit','Task-X','SN-ORTO-00192',NULL,NULL,NULL,NULL,2,6,3,NULL,3,'Active','2025-03-10 00:00:00','2026-10-27 11:42:07','2026-10-27 11:42:07','2026-05-15 00:00:00'),('DVLA-IT-000001','HP ProBook 450 G8',1,1,'HP','ProBook 450 G8','5CD12345XYZ',NULL,NULL,NULL,NULL,1,1,5,NULL,2,'Active','2025-01-15 00:00:00','2026-10-27 11:42:07','2026-10-27 11:42:07','2026-04-10 00:00:00'),('DVLA-IT-000002','Cisco Catalyst 2960-L',1,5,'Cisco','2960-L 24-Port','SN-CSCO-998877',NULL,NULL,NULL,NULL,1,1,5,NULL,NULL,'Active','2025-01-15 00:00:00','2026-10-27 11:42:07','2026-10-27 11:42:07','2026-04-10 00:00:00'),('DVLA-IT-000003','Dell OptiPlex 7090 Desktop',1,2,'Dell','OptiPlex 7090','SN-DELL-88371',NULL,NULL,NULL,NULL,1,2,1,NULL,NULL,'Damaged','2025-02-10 00:00:00','2026-10-27 11:42:07','2026-10-27 11:42:07','2026-05-22 00:00:00'),('DVLA-IT-000004','Lenovo ThinkPad X1 Carbon',1,1,'Lenovo','X1 Carbon Gen 9','SN-LEN-9922881',NULL,NULL,NULL,NULL,1,1,7,NULL,NULL,'Obsolete','2025-05-15 00:00:00','2026-10-27 11:42:07','2026-10-27 11:42:07','2026-04-12 00:00:00'),('DVLA-SEC-000001','Hikvision IP Dome Camera',5,16,'Hikvision','DS-2CD2143G0','SN-HIK-554422',NULL,NULL,NULL,NULL,1,2,1,NULL,NULL,'Under_Maintenance','2025-07-15 00:00:00','2026-10-27 11:42:07','2026-10-27 11:42:07','2026-05-20 00:00:00'),('DVLA-VEH-000001','Toyota Hilux Double Cabin',3,10,'Toyota','Hilux 2.4L D-4D','ENG-TOY-8849201',NULL,NULL,NULL,NULL,4,11,8,NULL,4,'Active','2024-06-01 00:00:00','2026-10-27 11:42:07','2026-10-27 11:42:07','2026-03-20 00:00:00');
 /*!40000 ALTER TABLE `assets` ENABLE KEYS */;
 UNLOCK TABLES;
 
@@ -428,7 +429,7 @@ CREATE TABLE `regions` (
 
 LOCK TABLES `regions` WRITE;
 /*!40000 ALTER TABLE `regions` DISABLE KEYS */;
-INSERT INTO `regions` VALUES (1,'Greater Accra','GAR'),(2,'Ashanti','ASH'),(3,'Eastern','EAS'),(4,'Western','WES'),(5,'Northern','NOR'),(6,'Volta','VOL'),(7,'Central','CEN');
+INSERT INTO `regions` VALUES (1,'Greater Accra','GAR'),(2,'Ashanti','ASH'),(3,'Eastern','EAS'),(4,'Western','WES'),(5,'Northern','NOR'),(6,'Volta','VOL'),(7,'Central','CEN'),(8,'Bono','BON'),(9,'Bono East','BOE'),(10,'Ahafo','AHA'),(11,'Western North','WNR'),(12,'Oti','OTI'),(13,'Savannah','SAV'),(14,'North East','NER'),(15,'Upper East','UER'),(16,'Upper West','UWR');
 /*!40000 ALTER TABLE `regions` ENABLE KEYS */;
 UNLOCK TABLES;
 
@@ -469,6 +470,12 @@ CREATE TABLE `stations` (
   `id` int NOT NULL AUTO_INCREMENT,
   `name` varchar(100) NOT NULL,
   `region_id` int NOT NULL,
+  `code` varchar(20) DEFAULT NULL,
+  `city` varchar(150) DEFAULT NULL,
+  `latitude` decimal(10,6) DEFAULT NULL,
+  `longitude` decimal(10,6) DEFAULT NULL,
+  `address` varchar(255) DEFAULT NULL,
+  `phone` varchar(50) DEFAULT NULL,
   PRIMARY KEY (`id`),
   UNIQUE KEY `stations_name_unique` (`name`)
 ) ENGINE=InnoDB AUTO_INCREMENT=18 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
@@ -480,7 +487,7 @@ CREATE TABLE `stations` (
 
 LOCK TABLES `stations` WRITE;
 /*!40000 ALTER TABLE `stations` DISABLE KEYS */;
-INSERT INTO `stations` VALUES (1,'Accra Main (37)',1),(2,'Tema',1),(3,'Weija',1),(4,'Amasaman',1),(5,'Madina',1),(6,'Kumasi Main',2),(7,'Obuasi',2),(8,'Mampong',2),(9,'Koforidua',3),(10,'Nkawkaw',3),(11,'Takoradi',4),(12,'Tarkwa',4),(13,'Tamale',5),(14,'Ho',6),(15,'Aflao',6),(16,'Cape Coast',7),(17,'Winneba',7);
+INSERT INTO `stations` (`id`,`name`,`region_id`,`code`,`city`,`latitude`,`longitude`,`address`,`phone`) VALUES (1,'Accra Main (37)',1,'GAR-37','Accra',5.589800,-0.183400,'Liberation Road, Opposite 37 Military Hospital, Accra','+233 302 774 233'),(2,'Tema',1,'GAR-TEM','Tema',5.669800,-0.016600,'Community 1, Near Harbour Roundabout, Tema','+233 303 202 119'),(3,'Weija',1,'GAR-WEI','Weija, Accra West',5.573200,-0.334100,'Mallam-Kasoa Highway, Weija Junction','+233 302 850 491'),(4,'Amasaman',1,'GAR-AMA','Amasaman',5.700000,-0.300000,'Accra-Nsawam Road, Ga West District','+233 302 912 344'),(5,'Madina',1,'GAR-MAD','Madina, Accra East',5.670000,-0.166700,'Atomic Junction, Madina District','+233 302 501 882'),(6,'Kumasi Main',2,'ASH-KMA','Kumasi',6.671300,-1.611100,'Asokwa Industrial Area, Kumasi','+233 322 023 456'),(7,'Obuasi',2,'ASH-OBU','Obuasi',6.202200,-1.675600,'Near AGA Central Sports Club, Obuasi','+233 322 440 120'),(8,'Mampong',2,'ASH-MAM','Mampong',7.062700,-1.400300,'Mampong Scarp Road, Ashanti North','+233 322 222 105'),(9,'Koforidua',3,'EAS-KOF','Koforidua',6.094100,-0.259100,'Okodi Memorial Highway, Koforidua','+233 342 022 341'),(10,'Nkawkaw',3,'EAS-NKA','Nkawkaw',6.550000,-0.766700,'Kumasi-Accra By-pass Road, Kwahu Area','+233 343 122 098'),(11,'Takoradi',4,'WES-TAK','Sekondi-Takoradi',4.901600,-1.783100,'Harbour Road, Beach Road Area, Takoradi','+233 312 021 990'),(12,'Tarkwa',4,'WES-TAR','Tarkwa',5.301800,-1.984200,'UMaT Enclave, Tarkwa-Bogoso Road','+233 312 320 445'),(13,'Tamale',5,'NOR-TAM','Tamale',9.400800,-0.839300,'Bolgatanga Road, Education Ridge, Tamale','+233 372 022 713'),(14,'Ho',6,'VOL-HO','Ho',6.610100,0.478600,'Civic Centre Road, Ho Central','+233 362 026 512'),(15,'Aflao',6,'VOL-AFL','Aflao',6.118900,1.189400,'Togo Border Enclave, Aflao Commercial Sector','+233 362 530 112'),(16,'Cape Coast',7,'CEN-CPC','Cape Coast',5.105400,-1.246600,'Pedu Junction, Accra-Takoradi Highway','+233 332 132 890'),(17,'Winneba',7,'CEN-WIN','Winneba',5.351100,-0.623100,'Winneba Junction, Effutu Municipality','+233 332 321 004'),(18,'DVLA National Head Office',1,'HQ-CAN','Cantonments, Accra',5.578600,-0.174800,'Jawaharlal Nehru Road, Cantonments, Accra','+233 302 766 857'),(19,'Sunyani',8,'BON-SUN','Sunyani',7.339900,-2.326800,'Fiapre Road, Sunyani Municipality','+233 352 027 182'),(20,'Techiman',9,'BOE-TEC','Techiman',7.583300,-1.933300,'Commercial Market Highway, Techiman','+233 352 522 301'),(21,'Goaso',10,'AHA-GOA','Goaso',6.800000,-2.516700,'Regional Coordinating Council Corridor, Goaso','+233 352 091 102'),(22,'Sefwi Wiawso',11,'WNR-SEF','Sefwi Wiawso',6.200000,-2.483300,'Dwenase Road, Sefwi Wiawso','+233 312 094 511'),(23,'Dambai',12,'OTI-DAM','Dambai',8.066700,0.183300,'Lakeside Administrative Enclave, Dambai','+233 362 195 201'),(24,'Damongo',13,'SAV-DAM','Damongo',9.083300,-1.816700,'Mole National Park Road, Damongo','+233 372 098 710'),(25,'Nalerigu',14,'NER-NAL','Nalerigu',10.533300,-0.366700,'Gambaga Escarpment Way, Nalerigu','+233 372 492 019'),(26,'Bolgatanga',15,'UER-BOL','Bolgatanga',10.785600,-0.851400,'Navrongo Road, Near Regional Hospital, Bolgatanga','+233 382 022 411'),(27,'Wa',16,'UWR-WA','Wa',10.060100,-2.509900,'Kambali Residential Area, Wa','+233 392 022 190');
 /*!40000 ALTER TABLE `stations` ENABLE KEYS */;
 UNLOCK TABLES;
 

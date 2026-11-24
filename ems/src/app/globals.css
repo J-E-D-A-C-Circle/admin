@@ -1,90 +1,428 @@
-@import url('https://fonts.googleapis.com/css2?family=Public+Sans:ital,wght@0,300;0,400;0,500;0,600;0,700;0,800;1,400&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Poppins:ital,wght@0,300;0,400;0,500;0,600;0,700;0,800;0,900;1,400&display=swap');
 @import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
 
 @theme inline {
-  --font-sans: 'Public Sans', var(--font-public-sans), -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-  --font-poppins: 'Public Sans', var(--font-public-sans), sans-serif;
+  --font-sans: 'Poppins', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-poppins: 'Poppins', sans-serif;
   --color-emerald-500: #10b981;
-  --color-emerald-600: #059669;
-  --color-emerald-700: #047857;
-  --color-emerald-800: #065f46;
+  --color-emerald-600: #047857;
+  --color-emerald-700: #065f46;
+  --color-emerald-800: #064e3b;
   --color-zinc-950: #09090b;
 }
 
 :root {
-  --background: #fafafa;
+  --background: #f7f8fa;
   --foreground: #09090b;
 }
 
 *, *::before, *::after {
-  font-family: 'Public Sans', var(--font-public-sans), system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  font-family: 'Poppins', system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
 }
 
 html {
-  font-family: 'Public Sans', var(--font-public-sans), system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  font-family: 'Poppins', system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   letter-spacing: -0.012em;
 }
 
 body {
   background: var(--background);
+  background-image:
+    radial-gradient(ellipse 65% 40% at 85% 0%, rgba(16, 185, 129, 0.045), transparent 65%),
+    radial-gradient(ellipse 50% 35% at 15% 100%, rgba(15, 23, 42, 0.03), transparent 65%);
+  background-attachment: fixed;
   color: var(--foreground);
-  font-family: 'Public Sans', var(--font-public-sans), system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  font-family: 'Poppins', system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+}
+
+body::before {
+  content: '';
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 3px;
+  background: linear-gradient(90deg, #ce1126 0%, #ce1126 33.33%, #fcd116 33.33%, #fcd116 66.66%, #006b3f 66.66%, #006b3f 100%);
+  z-index: 60;
+  pointer-events: none;
 }
 
 input, button, select, textarea {
   font-family: inherit;
 }
 
-/* Modern Fintech Minimalist Scrollbars */
+/* Modern Minimalist Scrollbars */
 ::-webkit-scrollbar {
-  width: 5px;
-  height: 5px;
+  width: 6px;
+  height: 6px;
 }
 ::-webkit-scrollbar-track {
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: #e4e4e7;
+  background: rgba(113, 113, 122, 0.22);
   border-radius: 9999px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #a1a1aa;
+  background: rgba(113, 113, 122, 0.42);
 }
 
-/* Custom Soft Shadows for Fintech Cards */
+/* Chic Architectural Studio Surfaces */
 .fintech-card {
   background-color: #ffffff;
-  border: 1px solid rgba(228, 228, 231, 0.8);
-  box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.02), 0 1px 2px -1px rgba(0, 0, 0, 0.02);
-  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  border: 1px solid rgba(15, 23, 42, 0.065);
+  border-radius: 22px;
+  box-shadow:
+    0 1px 2px rgba(15, 23, 42, 0.025),
+    0 12px 32px -18px rgba(15, 23, 42, 0.09);
+  transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1),
+              box-shadow 0.25s cubic-bezier(0.16, 1, 0.3, 1),
+              border-color 0.2s ease;
 }
 
 .fintech-card:hover {
-  border-color: rgba(212, 212, 216, 1);
-  box-shadow: 0 4px 12px -2px rgba(0, 0, 0, 0.05), 0 2px 6px -1px rgba(0, 0, 0, 0.02);
+  border-color: rgba(15, 23, 42, 0.12);
+  box-shadow:
+    0 2px 6px rgba(15, 23, 42, 0.035),
+    0 18px 40px -20px rgba(15, 23, 42, 0.13);
 }
 
 .fintech-kpi {
+  position: relative;
+  overflow: hidden;
   background-color: #ffffff;
-  border: 1px solid rgba(228, 228, 231, 0.85);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.03);
-  transition: transform 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease;
+  border: 1px solid rgba(15, 23, 42, 0.065);
+  border-radius: 22px;
+  box-shadow:
+    0 1px 2px rgba(15, 23, 42, 0.025),
+    0 10px 28px -18px rgba(15, 23, 42, 0.09);
+  transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1),
+              box-shadow 0.25s cubic-bezier(0.16, 1, 0.3, 1),
+              border-color 0.2s ease;
 }
 
 .fintech-kpi:hover {
-  transform: translateY(-1px);
-  border-color: rgba(16, 185, 129, 0.3);
-  box-shadow: 0 6px 16px -4px rgba(0, 0, 0, 0.06);
+  transform: translateY(-2px);
+  border-color: rgba(15, 23, 42, 0.13);
+  box-shadow:
+    0 4px 10px rgba(15, 23, 42, 0.04),
+    0 20px 42px -20px rgba(15, 23, 42, 0.14);
 }
 
 @media print {
+  body::before {
+    display: none !important;
+  }
   body {
     background: white !important;
+    background-image: none !important;
     color: black !important;
   }
   .print\:hidden {
     display: none !important;
   }
+}
+
+/* ── Branded Logo Spinner & Toast Animations ── */
+@keyframes dvlaLogoOrbit {
+  0% { transform: rotate(0deg); }
+  100% { transform: rotate(360deg); }
+}
+
+@keyframes dvlaLogoCounter {
+  0% { transform: rotate(360deg); }
+  100% { transform: rotate(0deg); }
+}
+
+@keyframes dvlaLogoHalo {
+  0%, 100% { opacity: 0.45; transform: scale(0.94); }
+  50% { opacity: 0.9; transform: scale(1.08); }
+}
+
+@keyframes dvlaLogoFloat {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.04); }
+}
+
+@keyframes dvlaToastEnter {
+  0% { opacity: 0; transform: translateY(-10px) scale(0.96); }
+  100% { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes dvlaToastProgress {
+  0% { transform: scaleX(1); transform-origin: left; }
+  100% { transform: scaleX(0); transform-origin: left; }
+}
+
+.dvla-logo-orbit {
+  animation: dvlaLogoOrbit 1.15s cubic-bezier(0.55, 0.15, 0.45, 0.85) infinite;
+}
+
+.dvla-logo-counter {
+  animation: dvlaLogoCounter 3.2s linear infinite;
+}
+
+.dvla-logo-halo {
+  animation: dvlaLogoHalo 2s ease-in-out infinite;
+}
+
+.dvla-logo-float {
+  animation: dvlaLogoFloat 2s ease-in-out infinite;
+}
+
+.dvla-toast-enter {
+  animation: dvlaToastEnter 0.24s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.dvla-toast-progress {
+  animation-name: dvlaToastProgress;
+  animation-timing-function: linear;
+  animation-fill-mode: forwards;
+}
+
+
+/* ══════════════════════════════════════════════════════════
+   CHIC OBSIDIAN DARK MODE — GHANA POST EMS
+   ══════════════════════════════════════════════════════════ */
+html.dark {
+  --background: #070b12;
+  --foreground: #f1f5f9;
+  color-scheme: dark;
+}
+
+html.dark body {
+  background-color: #070b12;
+  background-image:
+    radial-gradient(ellipse 65% 40% at 85% 0%, rgba(16, 185, 129, 0.08), transparent 65%),
+    radial-gradient(ellipse 50% 35% at 15% 100%, rgba(56, 189, 248, 0.05), transparent 65%);
+  color: #f1f5f9;
+}
+
+/* Main workspace shell background */
+html.dark .bg-\[\#f7f8fa\] {
+  background-color: #070b12 !important;
+}
+
+/* Elevated obsidian cards & KPI tiles */
+html.dark .fintech-card,
+html.dark .fintech-kpi {
+  background: linear-gradient(180deg, #101726 0%, #0d1320 100%) !important;
+  border-color: rgba(255, 255, 255, 0.075) !important;
+  box-shadow:
+    0 1px 2px rgba(0, 0, 0, 0.4),
+    0 16px 38px -18px rgba(0, 0, 0, 0.72) !important;
+}
+
+html.dark .fintech-card:hover,
+html.dark .fintech-kpi:hover {
+  border-color: rgba(52, 211, 153, 0.28) !important;
+  box-shadow:
+    0 4px 12px rgba(0, 0, 0, 0.45),
+    0 22px 44px -18px rgba(0, 0, 0, 0.8) !important;
+}
+
+/* Surfaces inside main & modals (protect sidebar, logo crests & official printable sheets) */
+html.dark main .bg-white:not(.ems-keep-light):not(.ems-print-sheet):not(.ems-print-sheet *),
+html.dark .ems-modal-shell {
+  background-color: #0f1624 !important;
+  border-color: rgba(255, 255, 255, 0.085) !important;
+}
+
+html.dark .ems-modal-shell .bg-white:not(.ems-keep-light):not(.ems-print-sheet):not(.ems-print-sheet *) {
+  background-color: #0f1624 !important;
+}
+
+html.dark main .bg-zinc-50:not(.ems-print-sheet *),
+html.dark main .bg-zinc-50\/90:not(.ems-print-sheet *),
+html.dark main .bg-zinc-50\/80:not(.ems-print-sheet *),
+html.dark main .bg-zinc-50\/70:not(.ems-print-sheet *),
+html.dark main .bg-zinc-50\/50:not(.ems-print-sheet *),
+html.dark .ems-modal-shell .bg-zinc-50:not(.ems-print-sheet *),
+html.dark .ems-modal-shell .bg-zinc-50\/70:not(.ems-print-sheet *) {
+  background-color: #141d2e !important;
+}
+
+html.dark main .bg-zinc-100:not(.ems-print-sheet *),
+html.dark main .bg-zinc-100\/80:not(.ems-print-sheet *),
+html.dark .ems-modal-shell .bg-zinc-100:not(.ems-print-sheet *) {
+  background-color: #192438 !important;
+}
+
+/* Hover backgrounds inside main & modals */
+html.dark main .hover\:bg-zinc-50:hover,
+html.dark main .hover\:bg-zinc-50\/70:hover,
+html.dark main .hover\:bg-zinc-50\/60:hover,
+html.dark main .hover\:bg-zinc-50\/80:hover,
+html.dark main .hover\:bg-white:hover {
+  background-color: rgba(255, 255, 255, 0.045) !important;
+}
+
+html.dark main .hover\:bg-zinc-100:hover,
+html.dark main .hover\:bg-zinc-200\/70:hover,
+html.dark .ems-modal-shell .hover\:bg-zinc-100:hover,
+html.dark .ems-modal-shell .hover\:bg-zinc-200:hover {
+  background-color: rgba(255, 255, 255, 0.09) !important;
+}
+
+/* Primary obsidian elements -> luminous emerald / crisp contrast in dark mode */
+html.dark main .bg-zinc-950:not(.ems-print-sheet *),
+html.dark .ems-modal-shell .bg-zinc-950:not(.ems-print-sheet *) {
+  background-color: #059669 !important;
+  border-color: rgba(52, 211, 153, 0.45) !important;
+  color: #ffffff !important;
+}
+
+html.dark main .bg-zinc-950:hover:not(.ems-print-sheet *),
+html.dark .ems-modal-shell .bg-zinc-950:hover:not(.ems-print-sheet *) {
+  background-color: #10b981 !important;
+}
+
+html.dark main .bg-zinc-200\/70 {
+  background-color: #1e293b !important;
+}
+
+/* Typography in dark mode (scoped to main & modals, never touching sidebar or printable paper sheets) */
+html.dark main .text-zinc-950:not(.ems-print-sheet *),
+html.dark main .text-zinc-900:not(.ems-print-sheet *),
+html.dark main .text-black:not(.ems-print-sheet *),
+html.dark .ems-modal-shell .text-zinc-950:not(.ems-print-sheet *),
+html.dark .ems-modal-shell .text-zinc-900:not(.ems-print-sheet *) {
+  color: #f8fafc !important;
+}
+
+html.dark main .text-zinc-800:not(.ems-print-sheet *),
+html.dark .ems-modal-shell .text-zinc-800:not(.ems-print-sheet *) {
+  color: #e2e8f0 !important;
+}
+
+html.dark main .text-zinc-700:not(.ems-print-sheet *),
+html.dark .ems-modal-shell .text-zinc-700:not(.ems-print-sheet *) {
+  color: #cbd5e1 !important;
+}
+
+html.dark main .text-zinc-600:not(.ems-print-sheet *),
+html.dark main .text-zinc-500:not(.ems-print-sheet *),
+html.dark .ems-modal-shell .text-zinc-600:not(.ems-print-sheet *),
+html.dark .ems-modal-shell .text-zinc-500:not(.ems-print-sheet *) {
+  color: #94a3b8 !important;
+}
+
+html.dark main .text-zinc-400:not(.ems-print-sheet *),
+html.dark .ems-modal-shell .text-zinc-400:not(.ems-print-sheet *) {
+  color: #64748b !important;
+}
+
+html.dark main .text-emerald-700:not(.ems-print-sheet *),
+html.dark main .text-emerald-800:not(.ems-print-sheet *),
+html.dark .ems-modal-shell .text-emerald-700:not(.ems-print-sheet *),
+html.dark .ems-modal-shell .text-emerald-800:not(.ems-print-sheet *) {
+  color: #34d399 !important;
+}
+
+/* Hairline borders & dividers in dark mode */
+html.dark main .border-zinc-100:not(.ems-print-sheet *),
+html.dark main .border-zinc-100\/80:not(.ems-print-sheet *),
+html.dark main .border-zinc-200:not(.ems-print-sheet *),
+html.dark main .border-zinc-200\/70:not(.ems-print-sheet *),
+html.dark main .border-zinc-200\/80:not(.ems-print-sheet *),
+html.dark main .border-zinc-200\/90:not(.ems-print-sheet *),
+html.dark .ems-modal-shell .border-zinc-100:not(.ems-print-sheet *),
+html.dark .ems-modal-shell .border-zinc-200:not(.ems-print-sheet *),
+html.dark .ems-modal-shell .border-zinc-200\/80:not(.ems-print-sheet *) {
+  border-color: rgba(255, 255, 255, 0.085) !important;
+}
+
+html.dark main .divide-zinc-100 > :not(:first-child),
+html.dark main .divide-zinc-100\/90 > :not(:first-child),
+html.dark main .divide-zinc-200\/80 > :not(:first-child) {
+  border-color: rgba(255, 255, 255, 0.07) !important;
+}
+
+/* Semantic translucent status badges & callouts in dark mode */
+html.dark main .bg-emerald-50:not(.ems-print-sheet *),
+html.dark main .bg-emerald-50\/70:not(.ems-print-sheet *),
+html.dark main .bg-emerald-100:not(.ems-print-sheet *),
+html.dark .ems-modal-shell .bg-emerald-50:not(.ems-print-sheet *) {
+  background-color: rgba(16, 185, 129, 0.14) !important;
+  border-color: rgba(16, 185, 129, 0.25) !important;
+  color: #6ee7b7 !important;
+}
+
+html.dark main .bg-amber-50:not(.ems-print-sheet *),
+html.dark main .bg-amber-50\/70:not(.ems-print-sheet *),
+html.dark main .bg-amber-100:not(.ems-print-sheet *),
+html.dark .ems-modal-shell .bg-amber-50:not(.ems-print-sheet *) {
+  background-color: rgba(245, 158, 11, 0.14) !important;
+  border-color: rgba(245, 158, 11, 0.25) !important;
+  color: #fcd34d !important;
+}
+
+html.dark main .text-amber-950,
+html.dark main .text-amber-900,
+html.dark main .text-amber-800,
+html.dark main .text-amber-800\/90,
+html.dark main .text-amber-700 {
+  color: #fcd34d !important;
+}
+
+html.dark main .bg-amber-200\/80 {
+  background-color: rgba(245, 158, 11, 0.28) !important;
+  color: #fef3c7 !important;
+}
+
+html.dark main .bg-rose-50:not(.ems-print-sheet *),
+html.dark main .bg-rose-100:not(.ems-print-sheet *),
+html.dark .ems-modal-shell .bg-rose-50:not(.ems-print-sheet *) {
+  background-color: rgba(244, 63, 94, 0.14) !important;
+  border-color: rgba(244, 63, 94, 0.25) !important;
+  color: #fda4af !important;
+}
+
+html.dark main .text-rose-700,
+html.dark main .text-rose-800 {
+  color: #fda4af !important;
+}
+
+html.dark main .bg-blue-50:not(.ems-print-sheet *) {
+  background-color: rgba(59, 130, 246, 0.15) !important;
+  border-color: rgba(59, 130, 246, 0.25) !important;
+  color: #93c5fd !important;
+}
+
+html.dark main .text-blue-700 {
+  color: #93c5fd !important;
+}
+
+/* Inputs & Textareas in dark mode */
+html.dark main input:not([type='checkbox']):not([type='radio']):not([type='file']),
+html.dark main textarea,
+html.dark .ems-modal-shell input:not([type='checkbox']):not([type='radio']):not([type='file']),
+html.dark .ems-modal-shell textarea {
+  background-color: #0b111d !important;
+  border-color: rgba(255, 255, 255, 0.11) !important;
+  color: #f8fafc !important;
+}
+
+html.dark main input:focus,
+html.dark main textarea:focus,
+html.dark .ems-modal-shell input:focus,
+html.dark .ems-modal-shell textarea:focus {
+  border-color: #10b981 !important;
+  box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.15) !important;
+}
+
+html.dark main input::placeholder,
+html.dark main textarea::placeholder,
+html.dark .ems-modal-shell input::placeholder,
+html.dark .ems-modal-shell textarea::placeholder {
+  color: #64748b !important;
+}
+
+/* Keep printable official documents crisp white paper even in dark mode */
+.ems-print-sheet {
+  background-color: #ffffff !important;
+  color: #09090b !important;
 }

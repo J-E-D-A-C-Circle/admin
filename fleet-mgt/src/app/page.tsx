@@ -18,8 +18,17 @@ import {
 import { useFleet } from '@/context/FleetContext';
 import { Vehicle, MaintenanceLog } from '@/types/fleet';
 import DriverSelect from '@/components/DriverSelect';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
+import { useToast } from '@/components/ui/toast';
 
 export default function DashboardPage() {
+  const toast = useToast();
   const { 
     vehicles, 
     maintenanceLogs, 
@@ -267,6 +276,7 @@ export default function DashboardPage() {
     e.preventDefault();
     if (!reassignTargetVehicle) return;
     reassignVehicle(reassignTargetVehicle.id, reassignForm.stationId, reassignForm.currentDriver);
+    toast.success(`Unit ${reassignTargetVehicle.plateNumber} reassigned successfully.`, 'Fleet Reassigned');
     setIsReassignOpen(false);
     setReassignTargetVehicle(null);
   };
@@ -278,7 +288,7 @@ export default function DashboardPage() {
     if (regDateInput) {
       const dateObj = new Date(regDateInput + 'T00:00:00');
       if (isNaN(dateObj.getTime())) {
-        alert('Invalid date format! Please use YYYY-MM-DD.');
+        toast.error('Invalid date format! Please use YYYY-MM-DD.', 'Invalid Date');
         return;
       }
       dateObj.setFullYear(dateObj.getFullYear() + 1);
@@ -295,7 +305,7 @@ export default function DashboardPage() {
         partsReplaced: []
       };
       renewRoadWorthy(vId, newExpiryDate, inspectionLog);
-      alert(`Road Worthy certificate renewed! Expiry set exactly one year later: ${newExpiryDate}`);
+      toast.success(`Road Worthy certificate renewed for ${v.plateNumber}. Expiry: ${newExpiryDate}`, 'Certificate Renewed');
     }
   };
 
@@ -313,7 +323,7 @@ export default function DashboardPage() {
     const newExpiry = dateObj.toISOString().split('T')[0];
 
     renewInsurance(vId, newExpiry, newPolicy, newCompany);
-    alert(`Insurance policy successfully renewed with ${newCompany}! New Expiry: ${newExpiry}`);
+    toast.success(`Insurance policy renewed with ${newCompany}. New Expiry: ${newExpiry}`, 'Insurance Renewed');
   };
 
   const handleFastMaintenance = (logId?: string, vId?: string) => {
@@ -326,10 +336,11 @@ export default function DashboardPage() {
       const partsArray = partsIn ? partsIn.split(',').map(p => p.trim()).filter(Boolean) : [];
       const otherWork = prompt('Other work done (optional details):', log.otherWorkDone || '');
       resolveMaintenance(logId, Number(confirmCost) || log.cost, partsArray, otherWork || undefined);
+      toast.success(`Service "${log.serviceType}" marked completed.`, 'Maintenance Resolved');
     } else if (vId) {
       const v = vehicles.find(u => u.id === vId);
       if (!v) return;
-      alert(`Navigating to Maintenance portal to record service for unit ${v.plateNumber}.`);
+      toast.info(`Opening Maintenance portal for unit ${v.plateNumber}...`, 'Redirecting');
       window.location.href = `/maintenance?vId=${vId}`;
     }
   };
@@ -575,11 +586,11 @@ export default function DashboardPage() {
                       key={item.partName}
                       style={{
                         display: 'flex',
-                        justify: 'space-between',
+                        justifyContent: 'space-between',
                         alignItems: 'center',
                         padding: '10px 14px',
                         background: 'var(--bg-inset)',
-                        borderRadius: '8px',
+                        borderRadius: '12px',
                         border: '1px solid var(--border-color)',
                         fontSize: '0.8rem'
                       }}
@@ -612,15 +623,19 @@ export default function DashboardPage() {
             <form onSubmit={handleSaveReassign} style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
               <div className="form-row">
                 <label>Assigned Depot Station</label>
-                <select 
-                  className="form-select"
+                <Select
                   value={reassignForm.stationId}
-                  onChange={(e) => setReassignForm(prev => ({ ...prev, stationId: e.target.value }))}
+                  onValueChange={(val) => setReassignForm(prev => ({ ...prev, stationId: val }))}
                 >
-                  {stations.map(s => (
-                    <option key={s.id} value={s.id}>{s.name} ({s.location})</option>
-                  ))}
-                </select>
+                  <SelectTrigger>
+                    <SelectValue placeholder="Choose depot station" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {stations.map(s => (
+                      <SelectItem key={s.id} value={s.id}>{s.name} ({s.location})</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               </div>
 
               <div className="form-row">

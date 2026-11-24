@@ -18,8 +18,17 @@ import {
 } from 'lucide-react';
 import { useFleet } from '@/context/FleetContext';
 import { Driver } from '@/types/fleet';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
+import { useToast } from '@/components/ui/toast';
 
 export default function DriversPage() {
+  const toast = useToast();
   const { 
     drivers,
     vehicles,
@@ -59,6 +68,7 @@ export default function DriversPage() {
         ...editingDriver,
         ...driverForm
       } as Driver);
+      toast.success(`Updated driver profile for ${driverForm.name}.`, 'Driver Updated');
       setEditingDriver(null);
     } else {
       const newDriver: Driver = {
@@ -71,6 +81,7 @@ export default function DriversPage() {
         stationId: driverForm.stationId || 'accra'
       };
       addDriver(newDriver);
+      toast.success(`Driver ${newDriver.name} registered successfully.`, 'Driver Registered');
     }
 
     setIsAddDriverOpen(false);
@@ -94,6 +105,7 @@ export default function DriversPage() {
   const handleDeleteDriverClick = (id: string, name: string) => {
     if (confirm(`Are you sure you want to remove driver ${name}? This will unassign them from any assigned vehicles.`)) {
       deleteDriver(id);
+      toast.success(`Driver ${name} removed from roster.`, 'Driver Removed');
     }
   };
 
@@ -135,30 +147,30 @@ export default function DriversPage() {
               
               <div className="filter-select-wrapper">
                 <Filter style={{ height: '14px', width: '14px' }} />
-                <select 
-                  className="form-select"
-                  style={{ fontSize: '0.75rem', width: '140px', padding: '8px 12px' }}
-                  value={stationFilter}
-                  onChange={(e) => setStationFilter(e.target.value)}
-                >
-                  <option value="All">All Stations</option>
-                  {stations.map(s => (
-                    <option key={s.id} value={s.id}>{s.name}</option>
-                  ))}
-                </select>
+                <Select value={stationFilter} onValueChange={setStationFilter}>
+                  <SelectTrigger style={{ fontSize: '0.75rem', width: '170px' }}>
+                    <SelectValue placeholder="All Stations" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="All">All Stations</SelectItem>
+                    {stations.map(s => (
+                      <SelectItem key={s.id} value={s.id}>{s.name}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               </div>
 
-              <select 
-                className="form-select"
-                style={{ fontSize: '0.75rem', width: '130px', padding: '8px 12px' }}
-                value={licenseClassFilter}
-                onChange={(e) => setLicenseClassFilter(e.target.value)}
-              >
-                <option value="All">All Classes</option>
-                {cmsData.licenseClasses.map(lc => (
-                  <option key={lc} value={lc}>{lc}</option>
-                ))}
-              </select>
+              <Select value={licenseClassFilter} onValueChange={setLicenseClassFilter}>
+                <SelectTrigger style={{ fontSize: '0.75rem', width: '145px' }}>
+                  <SelectValue placeholder="All Classes" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="All">All Classes</SelectItem>
+                  {cmsData.licenseClasses.map(lc => (
+                    <SelectItem key={lc} value={lc}>{lc}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
 
             <button 
@@ -341,29 +353,35 @@ export default function DriversPage() {
               <div className="form-grid-2">
                 <div className="form-row">
                   <label>Class of Licence</label>
-                  <select 
-                    className="form-select"
+                  <Select
                     value={driverForm.licenseClass || cmsData.licenseClasses[1] || 'Class B'}
-                    onChange={(e) => setDriverForm(prev => ({ ...prev, licenseClass: e.target.value }))}
-                    required
+                    onValueChange={(val) => setDriverForm(prev => ({ ...prev, licenseClass: val }))}
                   >
-                    {cmsData.licenseClasses.map(lc => (
-                      <option key={lc} value={lc}>{lc}</option>
-                    ))}
-                  </select>
+                    <SelectTrigger>
+                      <SelectValue placeholder="Select licence class" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {cmsData.licenseClasses.map(lc => (
+                        <SelectItem key={lc} value={lc}>{lc}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
                 </div>
                 <div className="form-row">
                   <label>Station Depot</label>
-                  <select 
-                    className="form-select"
+                  <Select
                     value={driverForm.stationId || stations[0]?.id || 'accra'}
-                    onChange={(e) => setDriverForm(prev => ({ ...prev, stationId: e.target.value }))}
-                    required
+                    onValueChange={(val) => setDriverForm(prev => ({ ...prev, stationId: val }))}
                   >
-                    {stations.map(s => (
-                      <option key={s.id} value={s.id}>{s.name}</option>
-                    ))}
-                  </select>
+                    <SelectTrigger>
+                      <SelectValue placeholder="Select station depot" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {stations.map(s => (
+                        <SelectItem key={s.id} value={s.id}>{s.name}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
                 </div>
               </div>
 

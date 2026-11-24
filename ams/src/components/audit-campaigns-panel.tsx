@@ -12,6 +12,15 @@ import {
   QrCode,
   Flag,
 } from 'lucide-react';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
+import { LogoSpinner } from '@/components/ui/logo-spinner';
+import { useToast } from '@/components/ui/toast';
 
 interface CampaignSummary {
   id: number;
@@ -44,6 +53,7 @@ interface CampaignItem {
 }
 
 export function AuditCampaignsPanel() {
+  const toast = useToast();
   const [campaigns, setCampaigns] = useState<CampaignSummary[]>([]);
   const [lookups, setLookups] = useState<{ stations?: { id: number; name: string }[]; categories?: { id: number; name: string }[] }>({});
   const [loading, setLoading] = useState(true);
@@ -118,13 +128,16 @@ export function AuditCampaignsPanel() {
         stationId: stationId ? parseInt(stationId, 10) : null,
         categoryId: categoryId ? parseInt(categoryId, 10) : null,
       });
+      toast.success(`Audit campaign "${title.trim()}" launched.`, 'Campaign Created');
       setTitle('');
       setStationId('');
       setCategoryId('');
       setShowCreate(false);
       await refreshCampaigns();
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Failed to create campaign');
+      const msg = err instanceof Error ? err.message : 'Failed to create campaign';
+      setError(msg);
+      toast.error(msg, 'Campaign Error');
     } finally {
       setCreating(false);
     }
@@ -145,11 +158,15 @@ export function AuditCampaignsPanel() {
         assetId,
         status: scanStatus,
       });
-      setScanMessage(res.message || `${assetId} recorded`);
+      const msg = res.message || `${assetId} recorded`;
+      setScanMessage(msg);
+      toast.success(msg, 'Asset Checked Off');
       setScanInput('');
       await Promise.all([openCampaign(activeCampaign), refreshCampaigns()]);
     } catch (err: unknown) {
-      setScanMessage(err instanceof Error ? err.message : 'Scan failed');
+      const msg = err instanceof Error ? err.message : 'Scan failed';
+      setScanMessage(msg);
+      toast.error(msg, 'Scan Error');
     } finally {
       setScanning(false);
     }
@@ -159,10 +176,13 @@ export function AuditCampaignsPanel() {
     if (!activeCampaign) return;
     try {
       await api.completeAuditCampaign(activeCampaign.id, markRemainingMissing);
+      toast.success(`Campaign "${activeCampaign.title}" closed successfully.`, 'Audit Completed');
       setActiveCampaign(null);
       await refreshCampaigns();
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Failed to close campaign');
+      const msg = err instanceof Error ? err.message : 'Failed to close campaign';
+      setError(msg);
+      toast.error(msg, 'Audit Error');
     }
   };
 
@@ -195,9 +215,8 @@ export function AuditCampaignsPanel() {
       )}
 
       {loading ? (
-        <div className="py-6 flex items-center justify-center text-slate-400 text-xs">
-          <Loader2 className="w-4 h-4 animate-spin mr-2 text-amber-500" />
-          Loading audit campaigns...
+        <div className="py-8 flex items-center justify-center">
+          <LogoSpinner size="sm" label="Loading audit campaigns..." />
         </div>
       ) : campaigns.length === 0 ? (
         <div className="p-6 text-center text-xs text-slate-500 border border-dashed border-slate-800 rounded-lg">
@@ -279,33 +298,41 @@ export function AuditCampaignsPanel() {
               </div>
               <div>
                 <label className="block font-semibold text-slate-400 uppercase mb-1">Station Scope (Optional)</label>
-                <select
-                  value={stationId}
-                  onChange={(e) => setStationId(e.target.value)}
-                  className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-lg text-slate-100"
+                <Select
+                  value={stationId || '__ALL__'}
+                  onValueChange={(val) => setStationId(val === '__ALL__' ? '' : val)}
                 >
-                  <option value="">All Stations</option>
-                  {lookups.stations?.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.name}
-                    </option>
-                  ))}
-                </select>
+                  <SelectTrigger className="h-9 text-xs">
+                    <SelectValue placeholder="All Stations" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="__ALL__">All Stations</SelectItem>
+                    {lookups.stations?.map((s) => (
+                      <SelectItem key={s.id} value={String(s.id)}>
+                        {s.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               </div>
               <div>
                 <label className="block font-semibold text-slate-400 uppercase mb-1">Category Scope (Optional)</label>
-                <select
-                  value={categoryId}
-                  onChange={(e) => setCategoryId(e.target.value)}
-                  className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-lg text-slate-100"
+                <Select
+                  value={categoryId || '__ALL__'}
+                  onValueChange={(val) => setCategoryId(val === '__ALL__' ? '' : val)}
                 >
-                  <option value="">All Categories</option>
-                  {lookups.categories?.map((cat) => (
-                    <option key={cat.id} value={cat.id}>
-                      {cat.name}
-                    </option>
-                  ))}
-                </select>
+                  <SelectTrigger className="h-9 text-xs">
+                    <SelectValue placeholder="All Categories" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="__ALL__">All Categories</SelectItem>
+                    {lookups.categories?.map((cat) => (
+                      <SelectItem key={cat.id} value={String(cat.id)}>
+                        {cat.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               </div>
               <div className="flex justify-end space-x-2 pt-2">
                 <button
@@ -365,15 +392,19 @@ export function AuditCampaignsPanel() {
                       className="w-full pl-9 pr-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-xs text-white font-mono focus:outline-none focus:border-amber-500"
                     />
                   </div>
-                  <select
+                  <Select
                     value={scanStatus}
-                    onChange={(e) => setScanStatus(e.target.value as 'Verified' | 'Missing' | 'Damaged')}
-                    className="px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-xs text-white"
+                    onValueChange={(val) => setScanStatus(val as 'Verified' | 'Missing' | 'Damaged')}
                   >
-                    <option value="Verified">Verified</option>
-                    <option value="Damaged">Damaged</option>
-                    <option value="Missing">Missing</option>
-                  </select>
+                    <SelectTrigger className="w-[140px] h-9 text-xs">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="Verified">Verified</SelectItem>
+                      <SelectItem value="Damaged">Damaged</SelectItem>
+                      <SelectItem value="Missing">Missing</SelectItem>
+                    </SelectContent>
+                  </Select>
                   <button
                     type="submit"
                     disabled={scanning}

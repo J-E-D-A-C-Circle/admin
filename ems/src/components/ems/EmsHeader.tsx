@@ -1,79 +1,130 @@
 'use client';
 
 import React from 'react';
-import { MailCheck, PlusCircle, Menu, Clock, Send } from 'lucide-react';
+import { Plus, Menu, Clock, Send, Sun, Moon } from 'lucide-react';
+import { useEmsTheme } from '@/lib/theme-context';
 
 interface EmsHeaderProps {
   onToggleSidebar: () => void;
+  activeView?: string;
   pendingCount?: number;
   totalLettersMonth?: number;
   totalCostMonth?: number;
   onOpenNewDispatch?: () => void;
 }
 
+const VIEW_TITLES: Record<string, { title: string; subtitle: string }> = {
+  dashboard: {
+    title: 'Overview',
+    subtitle: 'Postal expenditure, imprest liquidity & compliance telemetry',
+  },
+  registry: {
+    title: 'Dispatch Register',
+    subtitle: 'Log outgoing correspondence, receipts & manager verification',
+  },
+  returns: {
+    title: 'Monthly Returns',
+    subtitle: 'PFMA reconciliation & HQ directorate sign-off',
+  },
+  reports: {
+    title: 'Reports & Export',
+    subtitle: 'Statutory expenditure schedules & printable statements',
+  },
+  compliance: {
+    title: 'CMS',
+    subtitle: 'Create & manage offices, regions, departments & document purposes',
+  },
+  stations: {
+    title: 'Stations & Departments',
+    subtitle: 'Regional offices and operational department directory',
+  },
+  users: {
+    title: 'User Accounts',
+    subtitle: 'Role-based staff access control and assignments',
+  },
+  audit: {
+    title: 'Audit Trail',
+    subtitle: 'Immutable ledger of dispatches, verifications & approvals',
+  },
+};
+
 export default function EmsHeader({
   onToggleSidebar,
+  activeView = 'dashboard',
   pendingCount = 0,
   totalLettersMonth = 0,
-  totalCostMonth = 0,
   onOpenNewDispatch,
 }: EmsHeaderProps) {
+  const { theme, toggleTheme } = useEmsTheme();
+  const meta = VIEW_TITLES[activeView] || VIEW_TITLES.dashboard;
+
   return (
-    <header className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 sm:px-6 bg-white border-b border-zinc-200/70 shrink-0 print:hidden shadow-[0_1px_2px_rgba(0,0,0,0.02)]">
-      <div className="flex items-center gap-3">
+    <header className="flex items-center justify-between gap-4 px-5 sm:px-8 h-[72px] bg-white/80 dark:bg-[#0b0f17]/85 backdrop-blur-2xl border-b border-zinc-900/[0.06] dark:border-white/[0.07] shrink-0 sticky top-0 z-30 print:hidden">
+      <div className="flex items-center gap-3 min-w-0">
         <button
           onClick={onToggleSidebar}
-          className="md:hidden p-2 text-zinc-500 hover:text-zinc-900 rounded-xl hover:bg-zinc-100 transition-colors"
+          className="md:hidden p-2 text-zinc-500 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white rounded-xl hover:bg-zinc-100 dark:hover:bg-white/[0.08] transition-colors cursor-pointer shrink-0"
           aria-label="Toggle navigation"
         >
           <Menu className="w-5 h-5" />
         </button>
 
-        <div className="flex items-center gap-3">
-          <div className="h-9 w-9 rounded-xl bg-emerald-50 ring-1 ring-emerald-600/20 flex items-center justify-center text-emerald-700 shrink-0 shadow-2xs">
-            <MailCheck className="w-4.5 h-4.5" />
+        <div className="min-w-0">
+          <div className="flex items-center gap-2">
+            <h1 className="font-bold text-[17px] sm:text-[18px] text-zinc-950 dark:text-white tracking-[-0.025em] leading-none truncate">
+              {meta.title}
+            </h1>
           </div>
-          <div>
-            <div className="flex items-center gap-2">
-              <h1 className="font-bold text-sm sm:text-base text-zinc-900 tracking-tight leading-none">
-                DVLA EMS Tracking &amp; Expenditure Control
-              </h1>
-              <span className="hidden sm:inline-flex px-2 py-0.5 rounded-md text-[10px] font-semibold uppercase tracking-wider bg-zinc-100 text-zinc-700 border border-zinc-200/80">
-                Official SRS
-              </span>
-            </div>
-            <p className="text-[11px] text-zinc-500 font-medium mt-1">
-              Centralized GhanaPost Postal Dispatch Monitoring &amp; Imprest Control
-            </p>
-          </div>
+          <p className="text-[11.5px] text-zinc-500 dark:text-zinc-400 font-normal mt-1 truncate hidden sm:block">
+            {meta.subtitle}
+          </p>
         </div>
       </div>
 
-      {/* Live Operational Tickers & Action Button */}
-      <div className="flex items-center gap-2.5 self-end sm:self-auto">
-        {/* Pending Verification Pill */}
+      {/* Live Pills, Theme Toggle & Chic Primary CTA */}
+      <div className="flex items-center gap-2.5 shrink-0">
         {pendingCount > 0 && (
-          <div className="hidden lg:flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-50/80 ring-1 ring-amber-500/25 text-amber-900 text-xs font-medium">
-            <Clock className="w-3.5 h-3.5 text-amber-600" />
-            <span>{pendingCount} Pending Verification</span>
+          <div className="hidden lg:flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-amber-50/90 dark:bg-amber-500/15 border border-amber-200/70 dark:border-amber-400/25 text-amber-800 dark:text-amber-300 text-[11.5px] font-semibold tabular-nums">
+            <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse" />
+            <Clock className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
+            <span>{pendingCount} Pending</span>
           </div>
         )}
 
-        {/* Current Month Output Ticker */}
-        <div className="hidden md:flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-50/80 ring-1 ring-emerald-500/20 text-emerald-900 text-xs font-medium">
-          <Send className="w-3.5 h-3.5 text-emerald-600" />
-          <span>{totalLettersMonth} Dispatches This Month</span>
+        <div className="hidden md:flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-zinc-100/80 dark:bg-white/[0.06] border border-zinc-200/70 dark:border-white/[0.08] text-zinc-700 dark:text-zinc-200 text-[11.5px] font-semibold tabular-nums">
+          <Send className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400" />
+          <span>{totalLettersMonth} This Month</span>
         </div>
 
-        {/* Action Button: Log Dispatch */}
+        {/* Light / Dark Mode Switcher */}
+        <button
+          type="button"
+          onClick={toggleTheme}
+          aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+          title={theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
+          className="flex items-center gap-1.5 px-3 py-2 rounded-full bg-zinc-100/90 dark:bg-white/[0.07] hover:bg-zinc-200/80 dark:hover:bg-white/[0.13] border border-zinc-200/80 dark:border-white/[0.1] text-zinc-700 dark:text-zinc-200 text-[11.5px] font-semibold transition-all cursor-pointer active:scale-[0.97]"
+        >
+          {theme === 'dark' ? (
+            <>
+              <Sun className="w-3.5 h-3.5 text-amber-400" />
+              <span className="hidden sm:inline">Light</span>
+            </>
+          ) : (
+            <>
+              <Moon className="w-3.5 h-3.5 text-zinc-700" />
+              <span className="hidden sm:inline">Dark</span>
+            </>
+          )}
+        </button>
+
         {onOpenNewDispatch && (
           <button
             type="button"
             onClick={onOpenNewDispatch}
-            className="px-3.5 py-2 rounded-xl text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs hover:shadow transition-all flex items-center gap-1.5 shrink-0 active:scale-[0.98] cursor-pointer"
+            className="ems-header-cta px-4 py-2.5 rounded-full text-xs font-semibold bg-zinc-950 hover:bg-emerald-700 dark:bg-white dark:hover:bg-emerald-400 text-white dark:text-zinc-950 shadow-[0_8px_20px_-8px_rgba(9,9,11,0.45)] transition-all flex items-center gap-1.5 shrink-0 active:scale-[0.98] cursor-pointer"
           >
-            <PlusCircle className="w-4 h-4 text-white" />
-            <span>New Postal Dispatch</span>
+            <Plus className="w-4 h-4" />
+            <span>New Dispatch</span>
           </button>
         )}
       </div>

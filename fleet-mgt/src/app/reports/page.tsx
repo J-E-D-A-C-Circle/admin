@@ -9,8 +9,18 @@ import {
 } from 'lucide-react';
 import { useFleet } from '@/context/FleetContext';
 import { MaintenanceLog, Vehicle, FuelLog } from '@/types/fleet';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
+import { LogoSpinner } from '@/components/ui/logo-spinner';
+import { useToast } from '@/components/ui/toast';
 
 function ReportsPageContent() {
+  const toast = useToast();
   const { 
     vehicles, 
     fuelLogs, 
@@ -23,7 +33,37 @@ function ReportsPageContent() {
 
   // Report Selection States
   const [reportVehicleId, setReportVehicleId] = useState<string>('1');
-  const [reportMonth, setReportMonth] = useState<string>('2026-06'); // Format: YYYY-MM
+  const [reportYear, setReportYear] = useState<string>('2026'); // 'ALL' or 'YYYY'
+  const [reportMonth, setReportMonth] = useState<string>('ALL'); // 'ALL' or '01'..'12'
+
+  const MONTHS = [
+    { value: '01', label: 'January' },
+    { value: '02', label: 'February' },
+    { value: '03', label: 'March' },
+    { value: '04', label: 'April' },
+    { value: '05', label: 'May' },
+    { value: '06', label: 'June' },
+    { value: '07', label: 'July' },
+    { value: '08', label: 'August' },
+    { value: '09', label: 'September' },
+    { value: '10', label: 'October' },
+    { value: '11', label: 'November' },
+    { value: '12', label: 'December' },
+  ];
+
+  // Dynamically include baseline years + any year present in logs
+  const availableYears = useMemo(() => {
+    const yearSet = new Set<string>(['2024', '2025', '2026', '2027']);
+    fuelLogs.forEach((f) => {
+      const y = f.date?.slice(0, 4);
+      if (y && /^\d{4}$/.test(y)) yearSet.add(y);
+    });
+    maintenanceLogs.forEach((m) => {
+      const y = m.serviceDate?.slice(0, 4);
+      if (y && /^\d{4}$/.test(y)) yearSet.add(y);
+    });
+    return Array.from(yearSet).sort((a, b) => Number(b) - Number(a));
+  }, [fuelLogs, maintenanceLogs]);
 
   // Pre-fill from query parameter if available
   useEffect(() => {
@@ -34,10 +74,28 @@ function ReportsPageContent() {
 
   const currentMockDateStr = '2026-06-12';
 
+  const matchesPeriod = (dateStr: string) => {
+    if (reportYear === 'ALL') return true;
+    if (reportMonth === 'ALL') return dateStr.startsWith(reportYear);
+    return dateStr.startsWith(`${reportYear}-${reportMonth}`);
+  };
+
+  const periodLabel = useMemo(() => {
+    if (reportYear === 'ALL') return 'All Time';
+    if (reportMonth === 'ALL') return `Full Year ${reportYear}`;
+    const mName = MONTHS.find((m) => m.value === reportMonth)?.label || reportMonth;
+    return `${mName} ${reportYear}`;
+  }, [reportYear, reportMonth]);
+
+  const periodSlug = useMemo(() => {
+    if (reportYear === 'ALL') return 'All_Time';
+    if (reportMonth === 'ALL') return `${reportYear}_Full_Year`;
+    return `${reportYear}-${reportMonth}`;
+  }, [reportYear, reportMonth]);
+
   // Fuel Efficiency calculations for report
-  const getOdometerStats = (vId: string, monthStr: string) => {
-    let logs = fuelLogs.filter(f => f.vehicleId === vId);
-    logs = logs.filter(f => f.date.startsWith(monthStr));
+  const getOdometerStats = (vId: string) => {
+    const logs = fuelLogs.filter(f => f.vehicleId === vId && matchesPeriod(f.date));
     
     const liters = logs.reduce((sum, l) => sum + l.liters, 0);
     const cost = logs.reduce((sum, l) => sum + l.cost, 0);
@@ -47,20 +105,20 @@ function ReportsPageContent() {
     
     if (logs.length === 0) {
       const currentMil = sortedAll.length > 0 ? sortedAll[sortedAll.length - 1].odometerReading : (vehicle ? vehicle.baseMileage : 0);
-      return { distance: 0, liters: 0, cost: 0, efficiency: 0, currentOdometer: currentMil };
+      return { distance: 0, liters: 0, cost: 0, efficiency: 0, currentOdometer: currentMil, fillupCount: 0 };
     }
     
-    const sortedMonth = [...logs].sort((a,b) => a.odometerReading - b.odometerReading);
-    const minOdo = sortedMonth[0].odometerReading;
-    const maxOdo = sortedMonth[sortedMonth.length - 1].odometerReading;
+    const sortedPeriod = [...logs].sort((a,b) => a.odometerReading - b.odometerReading);
+    const minOdo = sortedPeriod[0].odometerReading;
+    const maxOdo = sortedPeriod[sortedPeriod.length - 1].odometerReading;
     
-    const firstMonthIndex = sortedAll.findIndex(f => f.id === sortedMonth[0].id);
-    const prevOdo = firstMonthIndex > 0 ? sortedAll[firstMonthIndex - 1].odometerReading : (vehicle ? vehicle.baseMileage : minOdo);
-    const distance = maxOdo - prevOdo;
+    const firstPeriodIndex = sortedAll.findIndex(f => f.id === sortedPeriod[0].id);
+    const prevOdo = firstPeriodIndex > 0 ? sortedAll[firstPeriodIndex - 1].odometerReading : (vehicle ? vehicle.baseMileage : minOdo);
+    const distance = Math.max(0, maxOdo - prevOdo);
     
     const efficiency = distance > 0 && liters > 0 ? (liters * 100) / distance : 0;
     const currentMil = sortedAll.length > 0 ? sortedAll[sortedAll.length - 1].odometerReading : (vehicle ? vehicle.baseMileage : 0);
-    return { distance, liters, cost, efficiency, currentOdometer: currentMil };
+    return { distance, liters, cost, efficiency, currentOdometer: currentMil, fillupCount: logs.length };
   };
 
   // Compile Report Data
@@ -68,8 +126,8 @@ function ReportsPageContent() {
     const vehicle = vehicles.find(v => v.id === reportVehicleId);
     if (!vehicle) return null;
     
-    const stats = getOdometerStats(reportVehicleId, reportMonth);
-    const monthMaint = maintenanceLogs.filter(log => log.vehicleId === reportVehicleId && log.serviceDate.startsWith(reportMonth));
+    const stats = getOdometerStats(reportVehicleId);
+    const monthMaint = maintenanceLogs.filter(log => log.vehicleId === reportVehicleId && matchesPeriod(log.serviceDate));
     
     const partsMap: { [key: string]: number } = {};
     monthMaint.forEach(log => {
@@ -87,16 +145,16 @@ function ReportsPageContent() {
       monthMaint,
       monthParts
     };
-  }, [vehicles, fuelLogs, maintenanceLogs, reportVehicleId, reportMonth]);
+  }, [vehicles, fuelLogs, maintenanceLogs, reportVehicleId, reportYear, reportMonth]);
 
-  // Export Monthly Report as CSV
+  // Export Performance Report as CSV
   const handleExportCSV = () => {
     if (!compiledReportData) return;
     const { vehicle, stats, monthMaint, monthParts } = compiledReportData;
 
     let csvContent = `data:text/csv;charset=utf-8,`;
-    csvContent += `DVLA FLEET MANAGEMENT SYSTEM - MONTHLY PERFORMANCE REPORT\n`;
-    csvContent += `Report Period,${reportMonth}\n`;
+    csvContent += `DVLA FLEET MANAGEMENT SYSTEM - UNIT PERFORMANCE REPORT\n`;
+    csvContent += `Report Period,${periodLabel}\n`;
     csvContent += `Vehicle,${vehicle.make} ${vehicle.model} (${vehicle.plateNumber})\n`;
     csvContent += `Chassis Number,${vehicle.chassisNumber}\n`;
     csvContent += `Current Station,${stations.find(s => s.id === vehicle.stationId)?.name || vehicle.stationId}\n`;
@@ -132,7 +190,7 @@ function ReportsPageContent() {
     const encodedUri = encodeURI(csvContent);
     const link = document.createElement("a");
     link.setAttribute("href", encodedUri);
-    link.setAttribute("download", `DVLA_Report_${vehicle.plateNumber}_${reportMonth}.csv`);
+    link.setAttribute("download", `DVLA_Report_${vehicle.plateNumber}_${periodSlug}.csv`);
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
@@ -152,36 +210,69 @@ function ReportsPageContent() {
             <div className="search-filter-group">
               <div className="form-row">
                 <label style={{ fontSize: '0.65rem', textTransform: 'uppercase', color: 'var(--text-muted)', fontWeight: '655' }}>Select Vehicle</label>
-                <select 
-                  className="form-select"
-                  style={{ fontSize: '0.75rem', width: '220px', padding: '8px 12px' }}
-                  value={reportVehicleId}
-                  onChange={(e) => setReportVehicleId(e.target.value)}
+                <Select value={reportVehicleId} onValueChange={setReportVehicleId}>
+                  <SelectTrigger style={{ fontSize: '0.75rem', width: '240px' }}>
+                    <SelectValue placeholder="Choose vehicle" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {vehicles.map(v => (
+                      <SelectItem key={v.id} value={v.id}>{v.plateNumber} &bull; {v.make} {v.model}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <div className="form-row">
+                <label style={{ fontSize: '0.65rem', textTransform: 'uppercase', color: 'var(--text-muted)', fontWeight: '655' }}>Select Year / Scope</label>
+                <Select
+                  value={reportYear}
+                  onValueChange={(val) => {
+                    setReportYear(val);
+                    if (val === 'ALL') setReportMonth('ALL');
+                  }}
                 >
-                  {vehicles.map(v => (
-                    <option key={v.id} value={v.id}>{v.plateNumber} &bull; {v.make} {v.model}</option>
-                  ))}
-                </select>
+                  <SelectTrigger style={{ fontSize: '0.75rem', width: '150px' }}>
+                    <SelectValue placeholder="Choose year" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="ALL">All Time</SelectItem>
+                    {availableYears.map((yr) => (
+                      <SelectItem key={yr} value={yr}>{yr}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               </div>
 
               <div className="form-row">
                 <label style={{ fontSize: '0.65rem', textTransform: 'uppercase', color: 'var(--text-muted)', fontWeight: '655' }}>Select Month</label>
-                <select 
-                  className="form-select"
-                  style={{ fontSize: '0.75rem', width: '150px', padding: '8px 12px' }}
-                  value={reportMonth}
-                  onChange={(e) => setReportMonth(e.target.value)}
+                <Select
+                  value={reportYear === 'ALL' ? 'ALL' : reportMonth}
+                  onValueChange={setReportMonth}
+                  disabled={reportYear === 'ALL'}
                 >
-                  <option value="2026-04">April 2026</option>
-                  <option value="2026-05">May 2026</option>
-                  <option value="2026-06">June 2026</option>
-                </select>
+                  <SelectTrigger style={{ fontSize: '0.75rem', width: '185px' }}>
+                    <SelectValue placeholder="All Months" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="ALL">
+                      {reportYear === 'ALL' ? 'All Time' : `All Months (${reportYear})`}
+                    </SelectItem>
+                    {MONTHS.map((m) => (
+                      <SelectItem key={m.value} value={m.value}>
+                        {m.label} {reportYear !== 'ALL' ? reportYear : ''}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               </div>
             </div>
 
             <div style={{ display: 'flex', gap: '12px' }}>
               <button 
-                onClick={handleExportCSV}
+                onClick={() => {
+                  handleExportCSV();
+                  toast.success(`Exported ${periodLabel} performance report CSV.`, 'Export Complete');
+                }}
                 className="btn btn-secondary"
                 disabled={!compiledReportData}
               >
@@ -206,15 +297,28 @@ function ReportsPageContent() {
               {/* DVLA OFFICIAL SEAL & LETTERHEAD */}
               <div className="report-header">
                 <div className="report-brand-area">
-                  <svg width="55" height="55" viewBox="0 0 100 100" fill="none" style={{ flexShrink: 0 }}>
-                    <circle cx="50" cy="50" r="48" fill="#0c1228" stroke="#d4af37" strokeWidth="4"/>
-                    <circle cx="50" cy="50" r="42" stroke="#d4af37" strokeWidth="1" strokeDasharray="3 3"/>
-                    <path d="M30 45 L50 25 L70 45 L50 65 Z" fill="#d4af37" opacity="0.3"/>
-                    <text x="50" y="38" fill="#d4af37" fontSize="8" fontWeight="bold" textAnchor="middle">DVLA</text>
-                    <text x="50" y="80" fill="#ffffff" fontSize="6" fontWeight="semibold" letterSpacing="1" textAnchor="middle">GHANA</text>
-                    <rect x="42" y="45" width="16" height="18" rx="2" fill="#d4af37"/>
-                    <path d="M46 50 L54 50 M46 54 L54 54 M46 58 L52 58" stroke="#000000" strokeWidth="1.5"/>
-                  </svg>
+                  <div
+                    style={{
+                      width: '74px',
+                      height: '74px',
+                      borderRadius: '16px',
+                      background: '#ffffff',
+                      border: '1px solid rgba(15, 23, 42, 0.1)',
+                      boxShadow: '0 4px 14px rgba(15, 23, 42, 0.08)',
+                      padding: '0px',
+                      overflow: 'hidden',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      flexShrink: 0,
+                    }}
+                  >
+                    <img
+                      src="/logo.png"
+                      alt="DVLA Ghana Logo"
+                      style={{ width: '100%', height: '100%', objectFit: 'contain', transform: 'scale(1.18)' }}
+                    />
+                  </div>
                   <div className="report-brand-title">
                     <h2>DRIVER & VEHICLE LICENSING AUTHORITY</h2>
                     <p>Official Unit Performance & Maintenance Certificate</p>
@@ -223,7 +327,7 @@ function ReportsPageContent() {
                 </div>
                 <div className="report-header-meta">
                   <p className="meta-plate">UNIT: {compiledReportData.vehicle.plateNumber}</p>
-                  <p>Period: <strong style={{ color: 'var(--text-title)' }} className="print:text-black">{reportMonth}</strong></p>
+                  <p>Period: <strong style={{ color: 'var(--text-title)' }} className="print:text-black">{periodLabel}</strong></p>
                 </div>
               </div>
 
@@ -258,7 +362,7 @@ function ReportsPageContent() {
 
               {/* FUEL CONSUMPTION METRIC TILES */}
               <div>
-                <h3 className="report-section-title">I. Monthly Fuel Tracking Analysis</h3>
+                <h3 className="report-section-title">I. Fuel Tracking Analysis ({periodLabel})</h3>
                 <div className="report-fuel-grid">
                   <div className="report-fuel-tile">
                     <span>Total Distance</span>
@@ -269,7 +373,7 @@ function ReportsPageContent() {
                   <div className="report-fuel-tile">
                     <span>Fuel Consumed</span>
                     <h4>{compiledReportData.stats.liters} Liters</h4>
-                    <p>Fillups logged: {fuelLogs.filter(f => f.vehicleId === reportVehicleId && f.date.startsWith(reportMonth)).length}</p>
+                    <p>Fillups logged: {compiledReportData.stats.fillupCount}</p>
                   </div>
 
                   <div className="report-fuel-tile">
@@ -351,17 +455,9 @@ function ReportsPageContent() {
               </div>
 
               {/* FOOTER SIGNATURES */}
-              <div className="report-sign-area" style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '20px', marginTop: '36px' }}>
+              <div className="report-sign-area" style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '48px', marginTop: '40px' }}>
                 <div className="signature-block">
-                  <div className="signature-line" style={{ height: '36px', borderBottom: '1px solid var(--border-color)' }}>
-                    {/* Blank line for Chief Driver signature */}
-                  </div>
-                  <strong>Chief Driver</strong>
-                  <p>DVLA Transport Unit</p>
-                </div>
-
-                <div className="signature-block" style={{ textAlign: 'center' }}>
-                  <div className="signature-line" style={{ height: '36px', borderBottom: '1px solid var(--border-color)' }}>
+                  <div className="signature-line" style={{ height: '38px', borderBottom: '1px solid var(--border-color)' }}>
                     {/* Blank line for Assistant Manager signature */}
                   </div>
                   <strong>Assistant Manager</strong>
@@ -369,7 +465,7 @@ function ReportsPageContent() {
                 </div>
 
                 <div className="signature-block" style={{ textAlign: 'right' }}>
-                  <div className="signature-line" style={{ height: '36px', borderBottom: '1px solid var(--border-color)' }}>
+                  <div className="signature-line" style={{ height: '38px', borderBottom: '1px solid var(--border-color)' }}>
                     {/* Blank line for Manager Transport signature */}
                   </div>
                   <strong>Manager Transport</strong>
@@ -390,7 +486,13 @@ function ReportsPageContent() {
 
 export default function ReportsPage() {
   return (
-    <Suspense fallback={<div className="glass-panel" style={{ textAlign: 'center', padding: '32px' }}>Loading Report Parameters...</div>}>
+    <Suspense
+      fallback={
+        <div className="glass-panel" style={{ display: 'flex', justifyContent: 'center', padding: '56px 24px' }}>
+          <LogoSpinner size="md" label="Loading Report Parameters..." />
+        </div>
+      }
+    >
       <ReportsPageContent />
     </Suspense>
   );

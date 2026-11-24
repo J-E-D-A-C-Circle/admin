@@ -11,9 +11,12 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import { LogoSpinner } from '@/components/ui/logo-spinner';
+import { useToast } from '@/components/ui/toast';
 
 export default function AssetRegisterPage() {
   const router = useRouter();
+  const toast = useToast();
   const [lookups, setLookups] = useState<any>({});
   const [loading, setLoading] = useState(false);
   const [pageLoading, setPageLoading] = useState(true);
@@ -170,10 +173,14 @@ export default function AssetRegisterPage() {
       };
 
       const res = await api.createAsset(payload);
-      setSuccess(`Asset registered successfully with ID: ${res.assetId}`);
+      const msg = `Asset registered successfully with ID: ${res.assetId}`;
+      setSuccess(msg);
+      toast.success(msg, 'Asset Registered');
       setTimeout(() => router.push('/assets'), 2000);
     } catch (err: any) {
-      setError(err.message || 'Failed to register asset.');
+      const msg = err.message || 'Failed to register asset.';
+      setError(msg);
+      toast.error(msg, 'Registration Error');
     } finally {
       setLoading(false);
     }
@@ -220,7 +227,7 @@ export default function AssetRegisterPage() {
   if (pageLoading) {
     return (
       <div className="flex h-96 items-center justify-center">
-        <Loader2 className="w-8 h-8 animate-spin text-amber-500" />
+        <LogoSpinner size="lg" label="Loading registration data..." />
       </div>
     );
   }

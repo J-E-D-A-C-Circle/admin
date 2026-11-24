@@ -85,7 +85,7 @@ export const emsDispatches = mysqlTable('ems_dispatches', {
   institution: varchar('institution', { length: 200 }).notNull(),
   destination: varchar('destination', { length: 150 }).notNull(),
   emsTrackingNumber: varchar('ems_tracking_number', { length: 50 }).notNull().unique(),
-  purpose: mysqlEnum('purpose', ['Letter to HQ', 'Letter to Police', 'Client Letter', 'Court', 'Procurement', 'Other']).notNull(),
+  purpose: varchar('purpose', { length: 100 }).notNull(),
   referenceNo: varchar('reference_no', { length: 100 }).notNull(),
   cost: decimal('cost', { precision: 10, scale: 2 }).notNull(),
   receiptFile: varchar('receipt_file', { length: 255 }),

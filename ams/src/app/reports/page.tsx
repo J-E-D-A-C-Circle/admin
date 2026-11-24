@@ -2,6 +2,7 @@
 
 import React, { useState } from 'react';
 import { api } from '@/lib/api';
+import { LogoSpinner } from '@/components/ui/logo-spinner';
 import { formatDate } from '@/lib/utils';
 import {
   FileBarChart2,
@@ -686,7 +687,7 @@ export default function ReportsPage() {
 
             {drawerLoading ? (
               <div className="flex-1 flex items-center justify-center">
-                <Loader2 className="w-8 h-8 animate-spin text-amber-500" />
+                <LogoSpinner size="md" label="Loading asset details..." />
               </div>
             ) : (
               <>

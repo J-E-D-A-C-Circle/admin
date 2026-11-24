@@ -5,6 +5,8 @@ import { usePathname, useRouter } from 'next/navigation';
 import { Calendar, AlertTriangle, Sun, Moon, Menu } from 'lucide-react';
 import { FleetProvider, useFleet } from '../context/FleetContext';
 import Sidebar from './Sidebar';
+import { ToastProvider } from './ui/toast';
+import { LogoSpinner } from './ui/logo-spinner';
 
 function Header({ onToggleSidebar }: { onToggleSidebar: () => void }) {
   const pathname = usePathname();
@@ -88,18 +90,18 @@ function Header({ onToggleSidebar }: { onToggleSidebar: () => void }) {
         <button 
           onClick={toggleTheme} 
           className="btn btn-secondary" 
-          style={{ padding: '8px 12px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px', cursor: 'pointer' }}
+          style={{ padding: '7px 13px', borderRadius: '999px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px', cursor: 'pointer' }}
           title={theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
         >
           {theme === 'dark' ? (
             <>
               <Sun style={{ height: '14px', width: '14px', color: 'var(--primary-gold)' }} />
-              <span style={{ fontSize: '0.75rem', fontWeight: '600', color: 'var(--text-main)' }}>Light Mode</span>
+              <span style={{ fontSize: '0.74rem', fontWeight: '600', color: 'var(--text-main)' }}>Light Mode</span>
             </>
           ) : (
             <>
               <Moon style={{ height: '14px', width: '14px', color: 'var(--accent-blue)' }} />
-              <span style={{ fontSize: '0.75rem', fontWeight: '600', color: 'var(--text-main)' }}>Dark Mode</span>
+              <span style={{ fontSize: '0.74rem', fontWeight: '600', color: 'var(--text-main)' }}>Dark Mode</span>
             </>
           )}
         </button>
@@ -177,12 +179,18 @@ export default function LayoutWrapper({ children }: { children: React.ReactNode 
     }
   }, [pathname, isLoginPage, router]);
 
-  if (isLoginPage) return <>{children}</>;
-  if (!authed) return null;
+  if (isLoginPage) {
+    return <ToastProvider>{children}</ToastProvider>;
+  }
+  if (!authed) {
+    return <LogoSpinner fullScreen size="lg" label="Verifying DVLA Fleet session..." />;
+  }
 
   return (
-    <FleetProvider>
-      <MainLayout>{children}</MainLayout>
-    </FleetProvider>
+    <ToastProvider>
+      <FleetProvider>
+        <MainLayout>{children}</MainLayout>
+      </FleetProvider>
+    </ToastProvider>
   );
 }

@@ -54,7 +54,7 @@ async function main() {
   }
   console.log(`✅ Roles seeded/loaded`);
 
-  // 2. Regions
+  // 2. Regions (All 16 Regions of Ghana)
   const regionData = [
     { name: 'Greater Accra', code: 'GAR' },
     { name: 'Ashanti', code: 'ASH' },
@@ -63,6 +63,15 @@ async function main() {
     { name: 'Northern', code: 'NOR' },
     { name: 'Volta', code: 'VOL' },
     { name: 'Central', code: 'CEN' },
+    { name: 'Bono', code: 'BON' },
+    { name: 'Bono East', code: 'BOE' },
+    { name: 'Ahafo', code: 'AHA' },
+    { name: 'Western North', code: 'WNR' },
+    { name: 'Oti', code: 'OTI' },
+    { name: 'Savannah', code: 'SAV' },
+    { name: 'North East', code: 'NER' },
+    { name: 'Upper East', code: 'UER' },
+    { name: 'Upper West', code: 'UWR' },
   ];
   const regionsMap: Record<string, number> = {};
   for (const r of regionData) {
@@ -78,25 +87,35 @@ async function main() {
   }
   console.log(`✅ Regions seeded/loaded`);
 
-  // 3. Stations
+  // 3. Stations (27 Operational DVLA Offices across all 16 Regions)
   const stationData = [
-    { name: 'Accra Main (37)', regionCode: 'GAR' },
-    { name: 'Tema', regionCode: 'GAR' },
-    { name: 'Weija', regionCode: 'GAR' },
-    { name: 'Amasaman', regionCode: 'GAR' },
-    { name: 'Madina', regionCode: 'GAR' },
-    { name: 'Kumasi Main', regionCode: 'ASH' },
-    { name: 'Obuasi', regionCode: 'ASH' },
-    { name: 'Mampong', regionCode: 'ASH' },
-    { name: 'Koforidua', regionCode: 'EAS' },
-    { name: 'Nkawkaw', regionCode: 'EAS' },
-    { name: 'Takoradi', regionCode: 'WES' },
-    { name: 'Tarkwa', regionCode: 'WES' },
-    { name: 'Tamale', regionCode: 'NOR' },
-    { name: 'Ho', regionCode: 'VOL' },
-    { name: 'Aflao', regionCode: 'VOL' },
-    { name: 'Cape Coast', regionCode: 'CEN' },
-    { name: 'Winneba', regionCode: 'CEN' },
+    { name: 'DVLA National Head Office', regionCode: 'GAR', code: 'HQ-CAN', city: 'Cantonments, Accra', latitude: '5.578600', longitude: '-0.174800', address: 'Jawaharlal Nehru Road, Cantonments, Accra', phone: '+233 302 766 857' },
+    { name: 'Accra Main (37)', regionCode: 'GAR', code: 'GAR-37', city: 'Accra', latitude: '5.589800', longitude: '-0.183400', address: 'Liberation Road, Opposite 37 Military Hospital, Accra', phone: '+233 302 774 233' },
+    { name: 'Tema', regionCode: 'GAR', code: 'GAR-TEM', city: 'Tema', latitude: '5.669800', longitude: '-0.016600', address: 'Community 1, Near Harbour Roundabout, Tema', phone: '+233 303 202 119' },
+    { name: 'Weija', regionCode: 'GAR', code: 'GAR-WEI', city: 'Weija, Accra West', latitude: '5.573200', longitude: '-0.334100', address: 'Mallam-Kasoa Highway, Weija Junction', phone: '+233 302 850 491' },
+    { name: 'Amasaman', regionCode: 'GAR', code: 'GAR-AMA', city: 'Amasaman', latitude: '5.700000', longitude: '-0.300000', address: 'Accra-Nsawam Road, Ga West District', phone: '+233 302 912 344' },
+    { name: 'Madina', regionCode: 'GAR', code: 'GAR-MAD', city: 'Madina, Accra East', latitude: '5.670000', longitude: '-0.166700', address: 'Atomic Junction, Madina District', phone: '+233 302 501 882' },
+    { name: 'Kumasi Main', regionCode: 'ASH', code: 'ASH-KMA', city: 'Kumasi', latitude: '6.671300', longitude: '-1.611100', address: 'Asokwa Industrial Area, Kumasi', phone: '+233 322 023 456' },
+    { name: 'Obuasi', regionCode: 'ASH', code: 'ASH-OBU', city: 'Obuasi', latitude: '6.202200', longitude: '-1.675600', address: 'Near AGA Central Sports Club, Obuasi', phone: '+233 322 440 120' },
+    { name: 'Mampong', regionCode: 'ASH', code: 'ASH-MAM', city: 'Mampong', latitude: '7.062700', longitude: '-1.400300', address: 'Mampong Scarp Road, Ashanti North', phone: '+233 322 222 105' },
+    { name: 'Koforidua', regionCode: 'EAS', code: 'EAS-KOF', city: 'Koforidua', latitude: '6.094100', longitude: '-0.259100', address: 'Okodi Memorial Highway, Koforidua', phone: '+233 342 022 341' },
+    { name: 'Nkawkaw', regionCode: 'EAS', code: 'EAS-NKA', city: 'Nkawkaw', latitude: '6.550000', longitude: '-0.766700', address: 'Kumasi-Accra By-pass Road, Kwahu Area', phone: '+233 343 122 098' },
+    { name: 'Takoradi', regionCode: 'WES', code: 'WES-TAK', city: 'Sekondi-Takoradi', latitude: '4.901600', longitude: '-1.783100', address: 'Harbour Road, Beach Road Area, Takoradi', phone: '+233 312 021 990' },
+    { name: 'Tarkwa', regionCode: 'WES', code: 'WES-TAR', city: 'Tarkwa', latitude: '5.301800', longitude: '-1.984200', address: 'UMaT Enclave, Tarkwa-Bogoso Road', phone: '+233 312 320 445' },
+    { name: 'Tamale', regionCode: 'NOR', code: 'NOR-TAM', city: 'Tamale', latitude: '9.400800', longitude: '-0.839300', address: 'Bolgatanga Road, Education Ridge, Tamale', phone: '+233 372 022 713' },
+    { name: 'Ho', regionCode: 'VOL', code: 'VOL-HO', city: 'Ho', latitude: '6.610100', longitude: '0.478600', address: 'Civic Centre Road, Ho Central', phone: '+233 362 026 512' },
+    { name: 'Aflao', regionCode: 'VOL', code: 'VOL-AFL', city: 'Aflao', latitude: '6.118900', longitude: '1.189400', address: 'Togo Border Enclave, Aflao Commercial Sector', phone: '+233 362 530 112' },
+    { name: 'Cape Coast', regionCode: 'CEN', code: 'CEN-CPC', city: 'Cape Coast', latitude: '5.105400', longitude: '-1.246600', address: 'Pedu Junction, Accra-Takoradi Highway', phone: '+233 332 132 890' },
+    { name: 'Winneba', regionCode: 'CEN', code: 'CEN-WIN', city: 'Winneba', latitude: '5.351100', longitude: '-0.623100', address: 'Winneba Junction, Effutu Municipality', phone: '+233 332 321 004' },
+    { name: 'Sunyani', regionCode: 'BON', code: 'BON-SUN', city: 'Sunyani', latitude: '7.339900', longitude: '-2.326800', address: 'Fiapre Road, Sunyani Municipality', phone: '+233 352 027 182' },
+    { name: 'Techiman', regionCode: 'BOE', code: 'BOE-TEC', city: 'Techiman', latitude: '7.583300', longitude: '-1.933300', address: 'Commercial Market Highway, Techiman', phone: '+233 352 522 301' },
+    { name: 'Goaso', regionCode: 'AHA', code: 'AHA-GOA', city: 'Goaso', latitude: '6.800000', longitude: '-2.516700', address: 'Regional Coordinating Council Corridor, Goaso', phone: '+233 352 091 102' },
+    { name: 'Sefwi Wiawso', regionCode: 'WNR', code: 'WNR-SEF', city: 'Sefwi Wiawso', latitude: '6.200000', longitude: '-2.483300', address: 'Dwenase Road, Sefwi Wiawso', phone: '+233 312 094 511' },
+    { name: 'Dambai', regionCode: 'OTI', code: 'OTI-DAM', city: 'Dambai', latitude: '8.066700', longitude: '0.183300', address: 'Lakeside Administrative Enclave, Dambai', phone: '+233 362 195 201' },
+    { name: 'Damongo', regionCode: 'SAV', code: 'SAV-DAM', city: 'Damongo', latitude: '9.083300', longitude: '-1.816700', address: 'Mole National Park Road, Damongo', phone: '+233 372 098 710' },
+    { name: 'Nalerigu', regionCode: 'NER', code: 'NER-NAL', city: 'Nalerigu', latitude: '10.533300', longitude: '-0.366700', address: 'Gambaga Escarpment Way, Nalerigu', phone: '+233 372 492 019' },
+    { name: 'Bolgatanga', regionCode: 'UER', code: 'UER-BOL', city: 'Bolgatanga', latitude: '10.785600', longitude: '-0.851400', address: 'Navrongo Road, Near Regional Hospital, Bolgatanga', phone: '+233 382 022 411' },
+    { name: 'Wa', regionCode: 'UWR', code: 'UWR-WA', city: 'Wa', latitude: '10.060100', longitude: '-2.509900', address: 'Kambali Residential Area, Wa', phone: '+233 392 022 190' },
   ];
   const stationsMap: Record<string, number> = {};
   for (const s of stationData) {
@@ -107,6 +126,12 @@ async function main() {
       const [inserted] = await db.insert(schema.stations).values({
         name: s.name,
         regionId: regionsMap[s.regionCode],
+        code: s.code,
+        city: s.city,
+        latitude: s.latitude,
+        longitude: s.longitude,
+        address: s.address,
+        phone: s.phone,
       });
       stationsMap[s.name] = inserted.insertId;
     } else {
@@ -140,6 +165,10 @@ async function main() {
     { name: 'Security Equipment', code: 'SEC' },
     { name: 'Office Equipment', code: 'OFF' },
     { name: 'Stationary', code: 'STN' },
+    { name: 'Biometric & Licensing', code: 'BIO' },
+    { name: 'Vehicle Inspection', code: 'INS' },
+    { name: 'Communication Equipment', code: 'COM' },
+    { name: 'Building & Infrastructure', code: 'BLD' },
   ];
   const catsMap: Record<string, number> = {};
   for (const c of categoryData) {
@@ -158,29 +187,55 @@ async function main() {
   const subcatData = [
     { categoryCode: 'IT', name: 'Laptop', code: 'LAP' },
     { categoryCode: 'IT', name: 'Desktop', code: 'DES' },
+    { categoryCode: 'IT', name: 'Monitor', code: 'MON' },
+    { categoryCode: 'IT', name: 'Tablet', code: 'TBL' },
     { categoryCode: 'IT', name: 'Printer', code: 'PRI' },
+    { categoryCode: 'IT', name: 'Scanner', code: 'SCN' },
     { categoryCode: 'IT', name: 'Router', code: 'RTR' },
     { categoryCode: 'IT', name: 'Switch', code: 'SWT' },
     { categoryCode: 'IT', name: 'Server', code: 'SRV' },
     { categoryCode: 'FUR', name: 'Chair', code: 'CHA' },
     { categoryCode: 'FUR', name: 'Table', code: 'TAB' },
+    { categoryCode: 'FUR', name: 'Office Desk', code: 'DSK' },
     { categoryCode: 'FUR', name: 'Cabinet', code: 'CAB' },
+    { categoryCode: 'FUR', name: 'Bookshelf & Rack', code: 'SHF' },
     { categoryCode: 'VEH', name: 'Pickup', code: 'PIC' },
     { categoryCode: 'VEH', name: 'SUV', code: 'SUV' },
+    { categoryCode: 'VEH', name: 'Saloon Car', code: 'SAL' },
+    { categoryCode: 'VEH', name: 'Bus / Van', code: 'BUS' },
     { categoryCode: 'VEH', name: 'Motorcycle', code: 'MOT' },
     { categoryCode: 'ELE', name: 'Generator', code: 'GEN' },
     { categoryCode: 'ELE', name: 'UPS', code: 'UPS' },
     { categoryCode: 'ELE', name: 'Air Conditioner', code: 'AC' },
+    { categoryCode: 'ELE', name: 'Voltage Stabilizer', code: 'STB' },
+    { categoryCode: 'ELE', name: 'Refrigerator / Dispenser', code: 'FRG' },
     { categoryCode: 'SEC', name: 'CCTV Camera', code: 'CCT' },
     { categoryCode: 'SEC', name: 'Access Control', code: 'ACS' },
     { categoryCode: 'SEC', name: 'Metal Detector', code: 'MET' },
+    { categoryCode: 'SEC', name: 'Fire Extinguisher', code: 'FIR' },
     { categoryCode: 'OFF', name: 'Shredder', code: 'SHR' },
     { categoryCode: 'OFF', name: 'Projector', code: 'PRJ' },
+    { categoryCode: 'OFF', name: 'Photocopier', code: 'PHC' },
+    { categoryCode: 'OFF', name: 'Binding Machine', code: 'BND' },
     { categoryCode: 'STN', name: 'Paper & Envelopes', code: 'PAP' },
     { categoryCode: 'STN', name: 'Toners & Ink', code: 'TON' },
     { categoryCode: 'STN', name: 'Pens & Markers', code: 'PEN' },
     { categoryCode: 'STN', name: 'Files & Folders', code: 'FIL' },
     { categoryCode: 'STN', name: 'Forms & Registers', code: 'FRM' },
+    { categoryCode: 'BIO', name: 'Smart Card Printer', code: 'CRD' },
+    { categoryCode: 'BIO', name: 'Biometric Scanner', code: 'BMS' },
+    { categoryCode: 'BIO', name: 'Signature Pad', code: 'SIG' },
+    { categoryCode: 'BIO', name: 'ID Capture Camera', code: 'CAM' },
+    { categoryCode: 'INS', name: 'Brake Tester', code: 'BRK' },
+    { categoryCode: 'INS', name: 'Emission Analyzer', code: 'EMI' },
+    { categoryCode: 'INS', name: 'Headlight Aligner', code: 'HDL' },
+    { categoryCode: 'INS', name: 'Diagnostic Scanner (OBD)', code: 'OBD' },
+    { categoryCode: 'COM', name: 'IP Telephone', code: 'IPH' },
+    { categoryCode: 'COM', name: 'Radio Transceiver', code: 'RAD' },
+    { categoryCode: 'COM', name: 'PA & Queue System', code: 'PAS' },
+    { categoryCode: 'BLD', name: 'Solar Power System', code: 'SOL' },
+    { categoryCode: 'BLD', name: 'Water Storage & Pump', code: 'WAT' },
+    { categoryCode: 'BLD', name: 'Office Building / Structure', code: 'STR' },
   ];
   const subcatsMap: Record<string, number> = {};
   for (const s of subcatData) {

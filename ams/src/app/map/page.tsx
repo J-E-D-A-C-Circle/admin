@@ -9,15 +9,15 @@ import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/com
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
+import { LogoSpinner } from '@/components/ui/logo-spinner';
 
 const GhanaInteractiveMap = dynamic(
   () => import('@/components/ghana-interactive-map').then((mod) => mod.GhanaInteractiveMap),
   {
     ssr: false,
     loading: () => (
-      <div className="h-[650px] w-full bg-slate-950 border border-slate-800 rounded-xl flex flex-col items-center justify-center space-y-3">
-        <Loader2 className="w-8 h-8 animate-spin text-amber-500" />
-        <span className="text-xs text-slate-400 font-mono">Initializing Real Ghana GIS Radar...</span>
+      <div className="h-[650px] w-full bg-slate-950 border border-slate-800 rounded-xl flex flex-col items-center justify-center">
+        <LogoSpinner size="lg" label="Initializing Real Ghana GIS Radar..." />
       </div>
     ),
   }
@@ -54,7 +54,7 @@ export default function AssetMapPage() {
   if (loading) {
     return (
       <div className="flex h-96 items-center justify-center">
-        <Loader2 className="w-8 h-8 animate-spin text-amber-500" />
+        <LogoSpinner size="lg" label="Loading Ghana GIS asset map..." />
       </div>
     );
   }

@@ -24,8 +24,17 @@ import { useFleet } from '@/context/FleetContext';
 import { Vehicle, VehicleStatus } from '@/types/fleet';
 import Link from 'next/link';
 import DriverSelect from '@/components/DriverSelect';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
+import { useToast } from '@/components/ui/toast';
 
 export default function VehiclesPage() {
+  const toast = useToast();
   const { 
     vehicles, 
     stations, 
@@ -303,7 +312,7 @@ export default function VehiclesPage() {
       }
     });
 
-    alert(`Successfully imported ${importedCount} vehicle(s) into the registry!`);
+    toast.success(`Successfully imported ${importedCount} vehicle(s) into the registry!`, 'Import Complete');
     setIsImportModalOpen(false);
     setImportCsvText('');
   };
@@ -342,31 +351,31 @@ export default function VehiclesPage() {
               
               <div className="filter-select-wrapper">
                 <Filter style={{ height: '14px', width: '14px' }} />
-                <select 
-                  className="form-select"
-                  style={{ fontSize: '0.75rem', width: '130px', padding: '8px 12px' }}
-                  value={vehicleStatusFilter}
-                  onChange={(e) => setVehicleStatusFilter(e.target.value)}
-                >
-                  <option value="All">All Statuses</option>
-                  <option value="Active">Active</option>
-                  <option value="In Service">In Service</option>
-                  <option value="Maintenance">Maintenance</option>
-                  <option value="Out of Service">Out of Service</option>
-                </select>
+                <Select value={vehicleStatusFilter} onValueChange={setVehicleStatusFilter}>
+                  <SelectTrigger style={{ fontSize: '0.75rem', width: '150px' }}>
+                    <SelectValue placeholder="All Statuses" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="All">All Statuses</SelectItem>
+                    <SelectItem value="Active">Active</SelectItem>
+                    <SelectItem value="In Service">In Service</SelectItem>
+                    <SelectItem value="Maintenance">Maintenance</SelectItem>
+                    <SelectItem value="Out of Service">Out of Service</SelectItem>
+                  </SelectContent>
+                </Select>
               </div>
 
-              <select 
-                className="form-select"
-                style={{ fontSize: '0.75rem', width: '180px', padding: '8px 12px' }}
-                value={vehicleStationFilter}
-                onChange={(e) => setVehicleStationFilter(e.target.value)}
-              >
-                <option value="All">All Stations</option>
-                {stations.map(s => (
-                  <option key={s.id} value={s.id}>{s.name}</option>
-                ))}
-              </select>
+              <Select value={vehicleStationFilter} onValueChange={setVehicleStationFilter}>
+                <SelectTrigger style={{ fontSize: '0.75rem', width: '190px' }}>
+                  <SelectValue placeholder="All Stations" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="All">All Stations</SelectItem>
+                  {stations.map(s => (
+                    <SelectItem key={s.id} value={s.id}>{s.name}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
 
             <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
@@ -812,30 +821,38 @@ GP-909-24, CHS-9901-22, Toyota, LandCruiser, 2023, 2024, Executive Transport`}
                 </div>
                 <div className="form-row">
                   <label>Vehicle Designation</label>
-                  <select 
-                    className="form-select"
+                  <Select
                     value={vehicleForm.designation || cmsData.vehicleDesignations[0]}
-                    onChange={(e) => setVehicleForm(prev => ({ ...prev, designation: e.target.value }))}
+                    onValueChange={(val) => setVehicleForm(prev => ({ ...prev, designation: val }))}
                   >
-                    {cmsData.vehicleDesignations.map(des => (
-                      <option key={des} value={des}>{des}</option>
-                    ))}
-                  </select>
+                    <SelectTrigger>
+                      <SelectValue placeholder="Select designation" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {cmsData.vehicleDesignations.map(des => (
+                        <SelectItem key={des} value={des}>{des}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
                 </div>
               </div>
 
               <div className="form-grid-2">
                 <div className="form-row">
                   <label>Insurance Company (DVLA Partner)</label>
-                  <select 
-                    className="form-select"
+                  <Select
                     value={vehicleForm.insuranceCompany || cmsData.insuranceCompanies[0]}
-                    onChange={(e) => setVehicleForm(prev => ({ ...prev, insuranceCompany: e.target.value }))}
+                    onValueChange={(val) => setVehicleForm(prev => ({ ...prev, insuranceCompany: val }))}
                   >
-                    {cmsData.insuranceCompanies.map(ins => (
-                      <option key={ins} value={ins}>{ins}</option>
-                    ))}
-                  </select>
+                    <SelectTrigger>
+                      <SelectValue placeholder="Select insurer" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {cmsData.insuranceCompanies.map(ins => (
+                        <SelectItem key={ins} value={ins}>{ins}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
                 </div>
                 <div className="form-row">
                   <label>Insurance Policy Number</label>
@@ -879,16 +896,20 @@ GP-909-24, CHS-9901-22, Toyota, LandCruiser, 2023, 2024, Executive Transport`}
               <div className="form-grid-3">
                 <div className="form-row">
                   <label>Status</label>
-                  <select 
-                    className="form-select"
+                  <Select
                     value={vehicleForm.status}
-                    onChange={(e) => setVehicleForm(prev => ({ ...prev, status: e.target.value as VehicleStatus }))}
+                    onValueChange={(val) => setVehicleForm(prev => ({ ...prev, status: val as VehicleStatus }))}
                   >
-                    <option value="Active">Active</option>
-                    <option value="In Service">In Service</option>
-                    <option value="Maintenance">Maintenance</option>
-                    <option value="Out of Service">Out of Service</option>
-                  </select>
+                    <SelectTrigger>
+                      <SelectValue placeholder="Select status" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="Active">Active</SelectItem>
+                      <SelectItem value="In Service">In Service</SelectItem>
+                      <SelectItem value="Maintenance">Maintenance</SelectItem>
+                      <SelectItem value="Out of Service">Out of Service</SelectItem>
+                    </SelectContent>
+                  </Select>
                 </div>
                 <div className="form-row">
                   <label>Initial Odometer (km)</label>
@@ -913,15 +934,19 @@ GP-909-24, CHS-9901-22, Toyota, LandCruiser, 2023, 2024, Executive Transport`}
               <div className="form-grid-2">
                 <div className="form-row">
                   <label>Assign Station</label>
-                  <select 
-                    className="form-select"
+                  <Select
                     value={vehicleForm.stationId}
-                    onChange={(e) => setVehicleForm(prev => ({ ...prev, stationId: e.target.value }))}
+                    onValueChange={(val) => setVehicleForm(prev => ({ ...prev, stationId: val }))}
                   >
-                    {stations.map(s => (
-                      <option key={s.id} value={s.id}>{s.name}</option>
-                    ))}
-                  </select>
+                    <SelectTrigger>
+                      <SelectValue placeholder="Select station" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {stations.map(s => (
+                        <SelectItem key={s.id} value={s.id}>{s.name}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
                 </div>
                 <div className="form-row">
                   <label>Assign Driver Name</label>

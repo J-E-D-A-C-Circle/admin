@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
+import { LogoSpinner } from '@/components/ui/logo-spinner';
 
 export default function EmsAuthGuard({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
@@ -24,7 +25,7 @@ export default function EmsAuthGuard({ children }: { children: React.ReactNode }
   }
 
   if (!authed) {
-    return null;
+    return <LogoSpinner fullScreen size="lg" label="Verifying DVLA EMS session..." />;
   }
 
   return <>{children}</>;

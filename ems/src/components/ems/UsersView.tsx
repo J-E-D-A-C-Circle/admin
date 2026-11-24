@@ -16,6 +16,15 @@ import {
   Lock,
   UserCheck,
 } from 'lucide-react';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
+import { LogoSpinner } from '@/components/ui/logo-spinner';
+import { useToast } from '@/components/ui/toast';
 
 interface UserItem {
   id: number;
@@ -63,6 +72,7 @@ const inputCls =
   'w-full px-3 py-2 rounded-xl bg-zinc-50 border border-zinc-200 text-xs text-zinc-900 placeholder-zinc-400 focus:outline-none focus:ring-4 focus:ring-emerald-500/10 focus:border-emerald-600 focus:bg-white transition';
 
 export default function UsersView() {
+  const toast = useToast();
   const [users, setUsers] = useState<UserItem[]>([]);
   const [roles, setRoles] = useState<RoleItem[]>([]);
   const [stations, setStations] = useState<StationItem[]>([]);
@@ -108,6 +118,7 @@ export default function UsersView() {
 
   const flash = (msg: string) => {
     setNotice(msg);
+    toast.success(msg, 'Staff Directory');
     window.setTimeout(() => setNotice(null), 3500);
   };
 
@@ -123,6 +134,11 @@ export default function UsersView() {
 
   const handleCreateUser = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!roleId) {
+      setModalError('Please select an assigned system role.');
+      toast.warning('Please select an assigned system role.', 'Role Required');
+      return;
+    }
     setModalError(null);
     setSaving(true);
     try {
@@ -142,6 +158,7 @@ export default function UsersView() {
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || data.message || 'Failed to create user account');
 
+      const createdName = name;
       setShowModal(false);
       setName('');
       setUsername('');
@@ -150,10 +167,11 @@ export default function UsersView() {
       setRoleId('');
       setRegionId('');
       setStationId('');
-      flash(`User account for "${name}" created successfully.`);
+      flash(`User account for "${createdName}" created successfully.`);
       await loadData();
     } catch (err: any) {
       setModalError(err.message);
+      toast.error(err.message || 'Failed to create user account', 'Account Creation Failed');
     } finally {
       setSaving(false);
     }
@@ -185,25 +203,27 @@ export default function UsersView() {
   return (
     <div className="space-y-4">
       {/* Top Header */}
-      <div className="p-4 bg-white fintech-card rounded-2xl flex flex-col md:flex-row md:items-center justify-between gap-3">
-        <div className="flex items-center gap-2">
-          <Users className="w-5 h-5 text-emerald-600" />
+      <div className="p-5 bg-white fintech-card flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div className="flex items-center gap-3.5">
+          <div className="w-10 h-10 rounded-2xl bg-zinc-100 text-zinc-900 flex items-center justify-center shrink-0">
+            <Users className="w-5 h-5" />
+          </div>
           <div>
-            <h3 className="text-sm font-extrabold text-zinc-950">User Account Management</h3>
-            <p className="text-xs text-zinc-500">
+            <h3 className="text-[15px] font-bold text-zinc-950 tracking-[-0.015em]">User Account Management</h3>
+            <p className="text-xs text-zinc-500 mt-0.5">
               Create and manage official staff accounts across all DVLA stations
             </p>
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2.5">
           <div className="relative">
-            <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400" />
+            <Search className="w-3.5 h-3.5 absolute left-3.5 top-1/2 -translate-y-1/2 text-zinc-400" />
             <input
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search staff, username, role..."
-              className={`${inputCls} pl-8 w-60`}
+              className="w-60 pl-9 pr-3.5 py-2 rounded-full bg-zinc-50/90 border border-zinc-200/80 text-xs font-medium text-zinc-900 placeholder-zinc-400 focus:outline-none focus:bg-white focus:border-zinc-900 transition"
             />
           </div>
 
@@ -211,7 +231,7 @@ export default function UsersView() {
             type="button"
             onClick={loadData}
             title="Refresh Users"
-            className="p-2 rounded-xl border border-zinc-200 bg-white hover:bg-zinc-50 text-zinc-500 cursor-pointer"
+            className="w-9 h-9 rounded-full border border-zinc-200/80 bg-white hover:bg-zinc-50 text-zinc-500 hover:text-zinc-950 flex items-center justify-center cursor-pointer transition"
           >
             <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
           </button>
@@ -222,9 +242,9 @@ export default function UsersView() {
               setModalError(null);
               setShowModal(true);
             }}
-            className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold cursor-pointer active:scale-[0.98] transition shadow-xs"
+            className="flex items-center gap-1.5 px-4 py-2 rounded-full bg-zinc-950 hover:bg-emerald-700 text-white text-xs font-semibold cursor-pointer active:scale-[0.98] transition shadow-[0_8px_20px_-8px_rgba(9,9,11,0.45)]"
           >
-            <UserPlus className="w-4 h-4" /> Add User Account
+            <UserPlus className="w-3.5 h-3.5" /> Add User Account
           </button>
         </div>
       </div>
@@ -257,9 +277,8 @@ export default function UsersView() {
             <tbody className="divide-y divide-zinc-100">
               {loading && users.length === 0 ? (
                 <tr>
-                  <td colSpan={5} className="py-12 text-center text-zinc-400">
-                    <Loader2 className="w-5 h-5 animate-spin mx-auto text-emerald-600 mb-2" />
-                    <span>Loading staff directory...</span>
+                  <td colSpan={5} className="py-12 text-center">
+                    <LogoSpinner size="sm" label="Loading staff directory..." />
                   </td>
                 </tr>
               ) : filteredUsers.length === 0 ? (
@@ -310,10 +329,10 @@ export default function UsersView() {
 
       {/* Add User Modal */}
       {showModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-xs">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-zinc-950/50 backdrop-blur-md">
           <form
             onSubmit={handleCreateUser}
-            className="w-full max-w-lg bg-white rounded-3xl shadow-xl border border-zinc-200 p-6 space-y-4"
+            className="ems-modal-shell w-full max-w-lg bg-white rounded-[28px] shadow-2xl border border-zinc-200 p-6 space-y-4"
           >
             <div className="flex items-center justify-between border-b border-zinc-100 pb-3">
               <div className="flex items-center gap-2">
@@ -390,51 +409,61 @@ export default function UsersView() {
 
               <div className="sm:col-span-2">
                 <label className="block text-[11px] font-bold text-zinc-700 mb-1">System Role</label>
-                <select
-                  required
-                  value={roleId}
-                  onChange={(e) => setRoleId(e.target.value ? Number(e.target.value) : '')}
-                  className={inputCls}
+                <Select
+                  value={roleId ? String(roleId) : undefined}
+                  onValueChange={(val) => setRoleId(val ? Number(val) : '')}
                 >
-                  <option value="">Select assigned role...</option>
-                  {roles.map((r) => (
-                    <option key={r.id} value={r.id}>
-                      {roleLabel(r.name)} &mdash; {r.description}
-                    </option>
-                  ))}
-                </select>
+                  <SelectTrigger className="h-9 text-xs">
+                    <SelectValue placeholder="Select assigned role..." />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {roles.map((r) => (
+                      <SelectItem key={r.id} value={String(r.id)}>
+                        {roleLabel(r.name)} &mdash; {r.description}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               </div>
 
               <div>
                 <label className="block text-[11px] font-bold text-zinc-700 mb-1">Station / Office</label>
-                <select
-                  value={stationId}
-                  onChange={(e) => handleStationChange(e.target.value ? Number(e.target.value) : '')}
-                  className={inputCls}
+                <Select
+                  value={stationId ? String(stationId) : '__ALL__'}
+                  onValueChange={(val) => handleStationChange(val === '__ALL__' ? '' : Number(val))}
                 >
-                  <option value="">National HQ / All Stations</option>
-                  {stations.map((st) => (
-                    <option key={st.id} value={st.id}>
-                      {st.name} ({st.code})
-                    </option>
-                  ))}
-                </select>
+                  <SelectTrigger className="h-9 text-xs">
+                    <SelectValue placeholder="National HQ / All Stations" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="__ALL__">National HQ / All Stations</SelectItem>
+                    {stations.map((st) => (
+                      <SelectItem key={st.id} value={String(st.id)}>
+                        {st.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               </div>
 
               <div>
                 <label className="block text-[11px] font-bold text-zinc-700 mb-1">Region</label>
-                <select
-                  value={regionId}
-                  onChange={(e) => setRegionId(e.target.value ? Number(e.target.value) : '')}
-                  className={inputCls}
+                <Select
+                  value={regionId ? String(regionId) : '__ALL__'}
+                  onValueChange={(val) => setRegionId(val === '__ALL__' ? '' : Number(val))}
                 >
-                  <option value="">National / All Regions</option>
-                  {regions.map((rg) => (
-                    <option key={rg.id} value={rg.id}>
-                      {rg.name} ({rg.code})
-                    </option>
-                  ))}
-                </select>
+                  <SelectTrigger className="h-9 text-xs">
+                    <SelectValue placeholder="National / All Regions" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="__ALL__">National / All Regions</SelectItem>
+                    {regions.map((rg) => (
+                      <SelectItem key={rg.id} value={String(rg.id)}>
+                        {rg.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               </div>
             </div>
 

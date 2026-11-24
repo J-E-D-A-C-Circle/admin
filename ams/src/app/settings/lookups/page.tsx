@@ -29,10 +29,13 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import { LogoSpinner } from '@/components/ui/logo-spinner';
+import { useToast } from '@/components/ui/toast';
 
 type LookupType = 'categories' | 'subcategories' | 'regions' | 'stations' | 'departments' | 'employees';
 
 export default function LookupsManagementPage() {
+  const toast = useToast();
   const [activeTab, setActiveTab] = useState<LookupType>('categories');
   const [lookups, setLookups] = useState<any>({});
   const [loading, setLoading] = useState(true);
@@ -136,6 +139,7 @@ export default function LookupsManagementPage() {
         await api.createLookup(activeTab, payload);
       }
       setSuccessMsg(`New entry added successfully!`);
+      toast.success('New CMS entry added successfully.', 'Entry Created');
       // Clear forms
       setNewCategory({ name: '', code: '' });
       setNewSubcategory({ name: '', code: '', categoryId: '' });
@@ -154,7 +158,9 @@ export default function LookupsManagementPage() {
       // Reload lookup lists
       await loadData();
     } catch (err: any) {
-      setErrorMsg(err.message || 'Failed to create lookup entry.');
+      const msg = err.message || 'Failed to create lookup entry.';
+      setErrorMsg(msg);
+      toast.error(msg, 'Save Error');
     } finally {
       setSubmitting(false);
     }
@@ -188,10 +194,13 @@ export default function LookupsManagementPage() {
         await api.updateLookup(activeTab, id, editPayload);
       }
       setSuccessMsg(`Entry updated successfully!`);
+      toast.success('CMS entry updated successfully.', 'Entry Updated');
       setEditingId(null);
       await loadData();
     } catch (err: any) {
-      setErrorMsg(err.message || 'Failed to update lookup entry.');
+      const msg = err.message || 'Failed to update lookup entry.';
+      setErrorMsg(msg);
+      toast.error(msg, 'Update Error');
     } finally {
       setSubmitting(false);
     }
@@ -216,10 +225,13 @@ export default function LookupsManagementPage() {
         await api.deleteLookup(activeTab, deleteTargetId);
       }
       setSuccessMsg('Entry deleted successfully.');
+      toast.success('CMS entry deleted successfully.', 'Entry Removed');
       setDeleteTargetId(null);
       await loadData();
     } catch (err: any) {
-      setErrorMsg(err.message || 'Failed to delete lookup entry. It might be referenced by other records.');
+      const msg = err.message || 'Failed to delete lookup entry. It might be referenced by other records.';
+      setErrorMsg(msg);
+      toast.error(msg, 'Delete Failed');
       setDeleteTargetId(null);
     } finally {
       setDeletingEntry(false);
@@ -300,7 +312,7 @@ export default function LookupsManagementPage() {
 
       {loading ? (
         <div className="flex h-64 items-center justify-center">
-          <Loader2 className="w-8 h-8 animate-spin text-amber-500" />
+          <LogoSpinner size="md" label="Loading CMS taxonomy..." />
         </div>
       ) : (
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">

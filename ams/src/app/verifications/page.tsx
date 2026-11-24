@@ -14,6 +14,7 @@ import {
 import { Html5Qrcode, Html5QrcodeSupportedFormats } from 'html5-qrcode';
 import { AuditCampaignsPanel } from '@/components/audit-campaigns-panel';
 import { TablePagination } from '@/components/ui/table-pagination';
+import { LogoSpinner } from '@/components/ui/logo-spinner';
 
 type Verification = {
   id: number;
@@ -435,7 +436,7 @@ export default function VerificationsPage() {
         {/* Mobile View */}
         <div className="md:hidden space-y-3 px-2 py-3">
           {loading ? (
-            <div className="p-8 flex justify-center"><Loader2 className="w-6 h-6 animate-spin text-amber-500" /></div>
+            <div className="p-8 flex justify-center"><LogoSpinner size="sm" label="Loading verifications..." /></div>
           ) : verifications.length === 0 ? (
             <div className="p-8 text-center text-slate-500 text-sm">No verifications found.</div>
           ) : (
@@ -532,8 +533,8 @@ export default function VerificationsPage() {
             <tbody>
               {loading ? (
                 <tr>
-                  <td colSpan={canVerify ? 8 : 7} className="px-4 py-16 text-center">
-                    <Loader2 className="w-6 h-6 animate-spin text-amber-500 mx-auto" />
+                  <td colSpan={canVerify ? 8 : 7} className="px-4 py-14 text-center">
+                    <LogoSpinner size="sm" label="Loading verifications..." />
                   </td>
                 </tr>
               ) : verifications.length === 0 ? (

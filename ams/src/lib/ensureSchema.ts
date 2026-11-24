@@ -52,34 +52,189 @@ async function runSchemaMigrations() {
       );
     }
 
-    // 3. Ensure 'Stationary' category & subcategories exist
-    const [existingStn] = await poolConnection.query<IdRow[]>(
-      `SELECT id FROM asset_categories WHERE code = 'STN' OR name = 'Stationary' LIMIT 1`
-    );
-    let stnId: number | null = existingStn?.[0]?.id ?? null;
-    if (!stnId) {
-      const [insertRes] = await poolConnection.query<ResultSetHeader>(
-        `INSERT INTO asset_categories (name, code) VALUES ('Stationary', 'STN')`
+    // 3. Ensure all 16 Ghana Regions, 26 DVLA Stations, and comprehensive Asset Categories & Subcategories exist
+    const allRegions = [
+      { name: 'Greater Accra', code: 'GAR' },
+      { name: 'Ashanti', code: 'ASH' },
+      { name: 'Eastern', code: 'EAS' },
+      { name: 'Western', code: 'WES' },
+      { name: 'Northern', code: 'NOR' },
+      { name: 'Volta', code: 'VOL' },
+      { name: 'Central', code: 'CEN' },
+      { name: 'Bono', code: 'BON' },
+      { name: 'Bono East', code: 'BOE' },
+      { name: 'Ahafo', code: 'AHA' },
+      { name: 'Western North', code: 'WNR' },
+      { name: 'Oti', code: 'OTI' },
+      { name: 'Savannah', code: 'SAV' },
+      { name: 'North East', code: 'NER' },
+      { name: 'Upper East', code: 'UER' },
+      { name: 'Upper West', code: 'UWR' },
+    ];
+    const regionIdByCode = new Map<string, number>();
+    for (const reg of allRegions) {
+      const [existing] = await poolConnection.query<IdRow[]>(
+        `SELECT id FROM regions WHERE code = ? OR name = ? LIMIT 1`,
+        [reg.code, reg.name]
       );
-      stnId = insertRes.insertId;
+      if (existing?.length) {
+        regionIdByCode.set(reg.code, existing[0].id);
+      } else {
+        const [ins] = await poolConnection.query<ResultSetHeader>(
+          `INSERT INTO regions (name, code) VALUES (?, ?)`,
+          [reg.name, reg.code]
+        );
+        regionIdByCode.set(reg.code, ins.insertId);
+      }
     }
-    if (stnId) {
-      const stnSubcats = [
-        { name: 'Paper & Envelopes', code: 'PAP' },
-        { name: 'Toners & Ink', code: 'TON' },
-        { name: 'Pens & Markers', code: 'PEN' },
-        { name: 'Files & Folders', code: 'FIL' },
-        { name: 'Forms & Registers', code: 'FRM' },
-      ];
-      for (const sc of stnSubcats) {
-        const [exists] = await poolConnection.query<IdRow[]>(
+
+    const allCategories: Array<{
+      name: string;
+      code: string;
+      subcats: Array<{ name: string; code: string }>;
+    }> = [
+      {
+        name: 'IT Equipment',
+        code: 'IT',
+        subcats: [
+          { name: 'Laptop', code: 'LAP' },
+          { name: 'Desktop', code: 'DES' },
+          { name: 'Monitor', code: 'MON' },
+          { name: 'Tablet', code: 'TBL' },
+          { name: 'Printer', code: 'PRI' },
+          { name: 'Scanner', code: 'SCN' },
+          { name: 'Router', code: 'RTR' },
+          { name: 'Switch', code: 'SWT' },
+          { name: 'Server', code: 'SRV' },
+        ],
+      },
+      {
+        name: 'Furniture',
+        code: 'FUR',
+        subcats: [
+          { name: 'Chair', code: 'CHA' },
+          { name: 'Table', code: 'TAB' },
+          { name: 'Office Desk', code: 'DSK' },
+          { name: 'Cabinet', code: 'CAB' },
+          { name: 'Bookshelf & Rack', code: 'SHF' },
+        ],
+      },
+      {
+        name: 'Vehicles',
+        code: 'VEH',
+        subcats: [
+          { name: 'Pickup', code: 'PIC' },
+          { name: 'SUV', code: 'SUV' },
+          { name: 'Saloon Car', code: 'SAL' },
+          { name: 'Bus / Van', code: 'BUS' },
+          { name: 'Motorcycle', code: 'MOT' },
+        ],
+      },
+      {
+        name: 'Electrical Equipment',
+        code: 'ELE',
+        subcats: [
+          { name: 'Generator', code: 'GEN' },
+          { name: 'UPS', code: 'UPS' },
+          { name: 'Air Conditioner', code: 'AC' },
+          { name: 'Voltage Stabilizer', code: 'STB' },
+          { name: 'Refrigerator / Dispenser', code: 'FRG' },
+        ],
+      },
+      {
+        name: 'Security Equipment',
+        code: 'SEC',
+        subcats: [
+          { name: 'CCTV Camera', code: 'CCT' },
+          { name: 'Access Control', code: 'ACS' },
+          { name: 'Metal Detector', code: 'MET' },
+          { name: 'Fire Extinguisher', code: 'FIR' },
+        ],
+      },
+      {
+        name: 'Office Equipment',
+        code: 'OFF',
+        subcats: [
+          { name: 'Shredder', code: 'SHR' },
+          { name: 'Projector', code: 'PRJ' },
+          { name: 'Photocopier', code: 'PHC' },
+          { name: 'Binding Machine', code: 'BND' },
+        ],
+      },
+      {
+        name: 'Stationary',
+        code: 'STN',
+        subcats: [
+          { name: 'Paper & Envelopes', code: 'PAP' },
+          { name: 'Toners & Ink', code: 'TON' },
+          { name: 'Pens & Markers', code: 'PEN' },
+          { name: 'Files & Folders', code: 'FIL' },
+          { name: 'Forms & Registers', code: 'FRM' },
+        ],
+      },
+      {
+        name: 'Biometric & Licensing',
+        code: 'BIO',
+        subcats: [
+          { name: 'Smart Card Printer', code: 'CRD' },
+          { name: 'Biometric Scanner', code: 'BMS' },
+          { name: 'Signature Pad', code: 'SIG' },
+          { name: 'ID Capture Camera', code: 'CAM' },
+        ],
+      },
+      {
+        name: 'Vehicle Inspection',
+        code: 'INS',
+        subcats: [
+          { name: 'Brake Tester', code: 'BRK' },
+          { name: 'Emission Analyzer', code: 'EMI' },
+          { name: 'Headlight Aligner', code: 'HDL' },
+          { name: 'Diagnostic Scanner (OBD)', code: 'OBD' },
+        ],
+      },
+      {
+        name: 'Communication Equipment',
+        code: 'COM',
+        subcats: [
+          { name: 'IP Telephone', code: 'IPH' },
+          { name: 'Radio Transceiver', code: 'RAD' },
+          { name: 'PA & Queue System', code: 'PAS' },
+        ],
+      },
+      {
+        name: 'Building & Infrastructure',
+        code: 'BLD',
+        subcats: [
+          { name: 'Solar Power System', code: 'SOL' },
+          { name: 'Water Storage & Pump', code: 'WAT' },
+          { name: 'Office Building / Structure', code: 'STR' },
+        ],
+      },
+    ];
+    for (const cat of allCategories) {
+      const [existingCat] = await poolConnection.query<IdRow[]>(
+        `SELECT id FROM asset_categories WHERE code = ? OR name = ? LIMIT 1`,
+        [cat.code, cat.name]
+      );
+      let catId: number;
+      if (existingCat?.length) {
+        catId = existingCat[0].id;
+      } else {
+        const [insCat] = await poolConnection.query<ResultSetHeader>(
+          `INSERT INTO asset_categories (name, code) VALUES (?, ?)`,
+          [cat.name, cat.code]
+        );
+        catId = insCat.insertId;
+      }
+      for (const sc of cat.subcats) {
+        const [existsSc] = await poolConnection.query<IdRow[]>(
           `SELECT id FROM asset_subcategories WHERE code = ? LIMIT 1`,
           [sc.code]
         );
-        if (!exists?.length) {
+        if (!existsSc?.length) {
           await poolConnection.query(
             `INSERT INTO asset_subcategories (category_id, name, code) VALUES (?, ?, ?)`,
-            [stnId, sc.name, sc.code]
+            [catId, sc.name, sc.code]
           );
         }
       }
@@ -130,16 +285,98 @@ async function runSchemaMigrations() {
       { table: 'assets', name: 'idx_assets_status', cols: 'status' },
       { table: 'assets', name: 'idx_assets_cat_station', cols: 'category_id, station_id' },
       { table: 'asset_transfers', name: 'idx_transfers_date', cols: 'transfer_date' },
-      { table: 'audit_logs', name: 'idx_audit_timestamp', cols: 'timestamp' },
+      { table: 'audit_logs', name: 'idx_audit_created_at', cols: 'created_at' },
     ];
     for (const idx of indexDefs) {
-      const [found] = await poolConnection.query<RowDataPacket[]>(
-        `SELECT 1 FROM INFORMATION_SCHEMA.STATISTICS
-         WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND INDEX_NAME = ? LIMIT 1`,
-        [idx.table, idx.name]
+      try {
+        const [found] = await poolConnection.query<RowDataPacket[]>(
+          `SELECT 1 FROM INFORMATION_SCHEMA.STATISTICS
+           WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND INDEX_NAME = ? LIMIT 1`,
+          [idx.table, idx.name]
+        );
+        if (!found?.length) {
+          await poolConnection.query(`CREATE INDEX ${idx.name} ON ${idx.table} (${idx.cols})`);
+        }
+      } catch (idxErr) {
+        console.error(`ensureSchema index warning (${idx.name}):`, idxErr);
+      }
+    }
+
+    // 6b. Ensure extended station metadata columns exist (code, city, latitude, longitude, address, phone)
+    const [stationCols] = await poolConnection.query<ColumnTypeRow[]>(
+      `SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS
+       WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'stations'`
+    );
+    const existingStationCols = new Set((stationCols || []).map((c) => c.COLUMN_NAME));
+    const stationColDefs: Array<{ name: string; ddl: string }> = [
+      { name: 'code', ddl: 'ALTER TABLE stations ADD COLUMN code VARCHAR(20) NULL AFTER region_id' },
+      { name: 'city', ddl: 'ALTER TABLE stations ADD COLUMN city VARCHAR(150) NULL AFTER code' },
+      { name: 'latitude', ddl: 'ALTER TABLE stations ADD COLUMN latitude DECIMAL(10,6) NULL AFTER city' },
+      { name: 'longitude', ddl: 'ALTER TABLE stations ADD COLUMN longitude DECIMAL(10,6) NULL AFTER latitude' },
+      { name: 'address', ddl: 'ALTER TABLE stations ADD COLUMN address VARCHAR(255) NULL AFTER longitude' },
+      { name: 'phone', ddl: 'ALTER TABLE stations ADD COLUMN phone VARCHAR(50) NULL AFTER address' },
+    ];
+    for (const col of stationColDefs) {
+      if (!existingStationCols.has(col.name)) {
+        await poolConnection.query(col.ddl);
+      }
+    }
+
+    // 6c. Ensure all 26 DVLA Operational Stations exist and have complete metadata
+    const allStations = [
+      { name: 'DVLA National Head Office', regionCode: 'GAR', code: 'HQ-CAN', city: 'Cantonments, Accra', lat: 5.5786, lng: -0.1748, address: 'Jawaharlal Nehru Road, Cantonments, Accra', phone: '+233 302 766 857' },
+      { name: 'Accra Main (37)', regionCode: 'GAR', code: 'GAR-37', city: 'Accra', lat: 5.5898, lng: -0.1834, address: 'Liberation Road, Opposite 37 Military Hospital, Accra', phone: '+233 302 774 233' },
+      { name: 'Tema', regionCode: 'GAR', code: 'GAR-TEM', city: 'Tema', lat: 5.6698, lng: -0.0166, address: 'Community 1, Near Harbour Roundabout, Tema', phone: '+233 303 202 119' },
+      { name: 'Weija', regionCode: 'GAR', code: 'GAR-WEI', city: 'Weija, Accra West', lat: 5.5732, lng: -0.3341, address: 'Mallam-Kasoa Highway, Weija Junction', phone: '+233 302 850 491' },
+      { name: 'Amasaman', regionCode: 'GAR', code: 'GAR-AMA', city: 'Amasaman', lat: 5.7000, lng: -0.3000, address: 'Accra-Nsawam Road, Ga West District', phone: '+233 302 912 344' },
+      { name: 'Madina', regionCode: 'GAR', code: 'GAR-MAD', city: 'Madina, Accra East', lat: 5.6700, lng: -0.1667, address: 'Atomic Junction, Madina District', phone: '+233 302 501 882' },
+      { name: 'Kumasi Main', regionCode: 'ASH', code: 'ASH-KMA', city: 'Kumasi', lat: 6.6713, lng: -1.6111, address: 'Asokwa Industrial Area, Kumasi', phone: '+233 322 023 456' },
+      { name: 'Obuasi', regionCode: 'ASH', code: 'ASH-OBU', city: 'Obuasi', lat: 6.2022, lng: -1.6756, address: 'Near AGA Central Sports Club, Obuasi', phone: '+233 322 440 120' },
+      { name: 'Mampong', regionCode: 'ASH', code: 'ASH-MAM', city: 'Mampong', lat: 7.0627, lng: -1.4003, address: 'Mampong Scarp Road, Ashanti North', phone: '+233 322 222 105' },
+      { name: 'Koforidua', regionCode: 'EAS', code: 'EAS-KOF', city: 'Koforidua', lat: 6.0941, lng: -0.2591, address: 'Okodi Memorial Highway, Koforidua', phone: '+233 342 022 341' },
+      { name: 'Nkawkaw', regionCode: 'EAS', code: 'EAS-NKA', city: 'Nkawkaw', lat: 6.5500, lng: -0.7667, address: 'Kumasi-Accra By-pass Road, Kwahu Area', phone: '+233 343 122 098' },
+      { name: 'Takoradi', regionCode: 'WES', code: 'WES-TAK', city: 'Sekondi-Takoradi', lat: 4.9016, lng: -1.7831, address: 'Harbour Road, Beach Road Area, Takoradi', phone: '+233 312 021 990' },
+      { name: 'Tarkwa', regionCode: 'WES', code: 'WES-TAR', city: 'Tarkwa', lat: 5.3018, lng: -1.9842, address: 'UMaT Enclave, Tarkwa-Bogoso Road', phone: '+233 312 320 445' },
+      { name: 'Tamale', regionCode: 'NOR', code: 'NOR-TAM', city: 'Tamale', lat: 9.4008, lng: -0.8393, address: 'Bolgatanga Road, Education Ridge, Tamale', phone: '+233 372 022 713' },
+      { name: 'Ho', regionCode: 'VOL', code: 'VOL-HO', city: 'Ho', lat: 6.6101, lng: 0.4786, address: 'Civic Centre Road, Ho Central', phone: '+233 362 026 512' },
+      { name: 'Aflao', regionCode: 'VOL', code: 'VOL-AFL', city: 'Aflao', lat: 6.1189, lng: 1.1894, address: 'Togo Border Enclave, Aflao Commercial Sector', phone: '+233 362 530 112' },
+      { name: 'Cape Coast', regionCode: 'CEN', code: 'CEN-CPC', city: 'Cape Coast', lat: 5.1054, lng: -1.2466, address: 'Pedu Junction, Accra-Takoradi Highway', phone: '+233 332 132 890' },
+      { name: 'Winneba', regionCode: 'CEN', code: 'CEN-WIN', city: 'Winneba', lat: 5.3511, lng: -0.6231, address: 'Winneba Junction, Effutu Municipality', phone: '+233 332 321 004' },
+      { name: 'Sunyani', regionCode: 'BON', code: 'BON-SUN', city: 'Sunyani', lat: 7.3399, lng: -2.3268, address: 'Fiapre Road, Sunyani Municipality', phone: '+233 352 027 182' },
+      { name: 'Techiman', regionCode: 'BOE', code: 'BOE-TEC', city: 'Techiman', lat: 7.5833, lng: -1.9333, address: 'Commercial Market Highway, Techiman', phone: '+233 352 522 301' },
+      { name: 'Goaso', regionCode: 'AHA', code: 'AHA-GOA', city: 'Goaso', lat: 6.8000, lng: -2.5167, address: 'Regional Coordinating Council Corridor, Goaso', phone: '+233 352 091 102' },
+      { name: 'Sefwi Wiawso', regionCode: 'WNR', code: 'WNR-SEF', city: 'Sefwi Wiawso', lat: 6.2000, lng: -2.4833, address: 'Dwenase Road, Sefwi Wiawso', phone: '+233 312 094 511' },
+      { name: 'Dambai', regionCode: 'OTI', code: 'OTI-DAM', city: 'Dambai', lat: 8.0667, lng: 0.1833, address: 'Lakeside Administrative Enclave, Dambai', phone: '+233 362 195 201' },
+      { name: 'Damongo', regionCode: 'SAV', code: 'SAV-DAM', city: 'Damongo', lat: 9.0833, lng: -1.8167, address: 'Mole National Park Road, Damongo', phone: '+233 372 098 710' },
+      { name: 'Nalerigu', regionCode: 'NER', code: 'NER-NAL', city: 'Nalerigu', lat: 10.5333, lng: -0.3667, address: 'Gambaga Escarpment Way, Nalerigu', phone: '+233 372 492 019' },
+      { name: 'Bolgatanga', regionCode: 'UER', code: 'UER-BOL', city: 'Bolgatanga', lat: 10.7856, lng: -0.8514, address: 'Navrongo Road, Near Regional Hospital, Bolgatanga', phone: '+233 382 022 411' },
+      { name: 'Wa', regionCode: 'UWR', code: 'UWR-WA', city: 'Wa', lat: 10.0601, lng: -2.5099, address: 'Kambali Residential Area, Wa', phone: '+233 392 022 190' },
+    ];
+    for (const st of allStations) {
+      const regId = regionIdByCode.get(st.regionCode);
+      if (!regId) continue;
+      const [existingSt] = await poolConnection.query<IdRow[]>(
+        `SELECT id FROM stations WHERE name = ? LIMIT 1`,
+        [st.name]
       );
-      if (!found?.length) {
-        await poolConnection.query(`CREATE INDEX ${idx.name} ON ${idx.table} (${idx.cols})`);
+      if (existingSt?.length) {
+        await poolConnection.query(
+          `UPDATE stations
+           SET code = COALESCE(code, ?),
+               city = COALESCE(city, ?),
+               latitude = COALESCE(latitude, ?),
+               longitude = COALESCE(longitude, ?),
+               address = COALESCE(address, ?),
+               phone = COALESCE(phone, ?)
+           WHERE id = ?`,
+          [st.code, st.city, st.lat, st.lng, st.address, st.phone, existingSt[0].id]
+        );
+      } else {
+        await poolConnection.query(
+          `INSERT INTO stations (name, region_id, code, city, latitude, longitude, address, phone)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+          [st.name, regId, st.code, st.city, st.lat, st.lng, st.address, st.phone]
+        );
       }
     }
 

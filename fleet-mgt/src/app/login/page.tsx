@@ -1,11 +1,12 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import {
   Lock,
   User,
   ArrowRight,
+  ArrowLeft,
   Loader2,
   Eye,
   EyeOff,
@@ -33,6 +34,13 @@ export default function LoginPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [portalUrl, setPortalUrl] = useState('http://localhost:3000');
+
+  useEffect(() => {
+    if (typeof window !== 'undefined' && window.location.hostname) {
+      setPortalUrl(`http://${window.location.hostname}:3000`);
+    }
+  }, []);
 
   const signIn = async (user: string, pass: string) => {
     setError('');
@@ -75,10 +83,12 @@ export default function LoginPage() {
       className="lg-page"
       style={
         {
-          '--lg-accent': '#2563eb',
-          '--lg-accent-dark': '#1d4ed8',
-          '--lg-accent-soft': '#e8f0fe',
-          '--lg-accent-ring': '#bcd2fb',
+          '--lg-accent': '#1d4ed8',
+          '--lg-accent-dark': '#1e40af',
+          '--lg-accent-light': '#60a5fa',
+          '--lg-accent-glow': 'rgba(37, 99, 235, 0.3)',
+          '--lg-accent-soft': 'rgba(29, 78, 216, 0.1)',
+          '--lg-accent-ring': '#bfdbfe',
         } as React.CSSProperties
       }
     >
@@ -115,8 +125,13 @@ export default function LoginPage() {
           </div>
 
           <div className="lg-foot">
-            <span className="lg-dot" />
-            DVLA Fleet Management &middot; Authorized Personnel Only
+            <span className="lg-foot-status">
+              <span className="lg-dot" />
+              Authorized Personnel Only
+            </span>
+            <a href={portalUrl} className="lg-back">
+              <ArrowLeft /> Portal
+            </a>
           </div>
         </section>
 

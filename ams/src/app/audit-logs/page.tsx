@@ -11,6 +11,7 @@ import {
   Terminal,
 } from 'lucide-react';
 import { TablePagination } from '@/components/ui/table-pagination';
+import { LogoSpinner } from '@/components/ui/logo-spinner';
 
 type AuditLog = {
   id: number;
@@ -84,8 +85,8 @@ export default function AuditLogsPage() {
             <tbody>
               {loading ? (
                 <tr>
-                  <td colSpan={5} className="px-4 py-16 text-center">
-                    <Loader2 className="w-6 h-6 animate-spin text-amber-500 mx-auto" />
+                  <td colSpan={5} className="px-4 py-14 text-center">
+                    <LogoSpinner size="sm" label="Loading audit logs..." />
                   </td>
                 </tr>
               ) : logs.length === 0 ? (

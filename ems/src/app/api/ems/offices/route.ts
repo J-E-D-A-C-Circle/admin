@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { eq, sql, desc, and } from 'drizzle-orm';
+import { eq, sql, desc, and, isNull } from 'drizzle-orm';
 import { db } from '@/db';
 import * as s from '@/db/schema';
 import { emsAuth, serverError } from '@/lib/ems-server';
@@ -31,6 +31,7 @@ export async function GET(req: NextRequest) {
       })
       .from(s.stations)
       .innerJoin(s.regions, eq(s.stations.regionId, s.regions.id))
+      .where(isNull(s.stations.deletedAt))
       .orderBy(s.regions.name, s.stations.name);
 
     // Get returns for current month

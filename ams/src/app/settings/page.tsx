@@ -18,6 +18,7 @@ import {
   Pencil,
 } from 'lucide-react';
 import Link from 'next/link';
+import { LogoSpinner } from '@/components/ui/logo-spinner';
 import {
   Select,
   SelectContent,
@@ -513,7 +514,7 @@ export default function SettingsPage() {
             </div>
             {loadingUsers ? (
               <div className="p-10 text-center">
-                <Loader2 className="w-6 h-6 animate-spin text-amber-500 mx-auto" />
+                <LogoSpinner size="sm" label="Loading registered users..." />
               </div>
             ) : (
               <div className="overflow-x-auto">

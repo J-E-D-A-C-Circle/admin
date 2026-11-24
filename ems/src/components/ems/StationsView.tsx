@@ -2,6 +2,15 @@
 
 import React, { useEffect, useMemo, useState } from 'react';
 import { Building2, Layers, Loader2, MapPin, Plus, RefreshCw, X, AlertCircle, CheckCircle2, Search } from 'lucide-react';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
+import { LogoSpinner } from '@/components/ui/logo-spinner';
+import { useToast } from '@/components/ui/toast';
 
 interface Department {
   id: number;
@@ -35,6 +44,7 @@ const inputCls =
   'w-full px-3 py-2 rounded-xl bg-zinc-50 border border-zinc-200 text-xs text-zinc-900 placeholder-zinc-400 focus:outline-none focus:ring-4 focus:ring-emerald-500/10 focus:border-emerald-600 focus:bg-white transition';
 
 export default function StationsView() {
+  const toast = useToast();
   const [regions, setRegions] = useState<Region[]>([]);
   const [stations, setStations] = useState<Station[]>([]);
   const [canManage, setCanManage] = useState(false);
@@ -82,11 +92,17 @@ export default function StationsView() {
 
   const flash = (msg: string) => {
     setNotice(msg);
+    toast.success(msg, 'Stations & Departments');
     window.setTimeout(() => setNotice(null), 3500);
   };
 
   const submitStation = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!sRegion) {
+      setStationError('Please select a region.');
+      toast.warning('Please select a region for this station.', 'Region Required');
+      return;
+    }
     setStationError(null);
     setSavingStation(true);
     try {
@@ -106,6 +122,7 @@ export default function StationsView() {
       await load();
     } catch (err: any) {
       setStationError(err.message);
+      toast.error(err.message || 'Could not add station', 'Station Error');
     } finally {
       setSavingStation(false);
     }
@@ -130,6 +147,7 @@ export default function StationsView() {
       await load();
     } catch (err: any) {
       setDeptError(err.message);
+      toast.error(err.message || 'Could not add department', 'Department Error');
     } finally {
       setSavingDept(false);
     }
@@ -158,31 +176,33 @@ export default function StationsView() {
   return (
     <div className="space-y-4">
       {/* Header */}
-      <div className="p-4 bg-white fintech-card rounded-2xl flex flex-col md:flex-row md:items-center justify-between gap-3">
-        <div className="flex items-center gap-2">
-          <Building2 className="w-5 h-5 text-emerald-600" />
+      <div className="p-5 bg-white fintech-card flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div className="flex items-center gap-3.5">
+          <div className="w-10 h-10 rounded-2xl bg-zinc-100 text-zinc-900 flex items-center justify-center shrink-0">
+            <Building2 className="w-5 h-5" />
+          </div>
           <div>
-            <h3 className="text-sm font-extrabold text-zinc-950">Stations &amp; Departments</h3>
-            <p className="text-xs text-zinc-500">
+            <h3 className="text-[15px] font-bold text-zinc-950 tracking-[-0.015em]">Stations &amp; Departments</h3>
+            <p className="text-xs text-zinc-500 mt-0.5">
               {stations.length} stations &bull; {totalDepartments} departments across {regions.length} regions
             </p>
           </div>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2.5">
           <div className="relative">
-            <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400" />
+            <Search className="w-3.5 h-3.5 absolute left-3.5 top-1/2 -translate-y-1/2 text-zinc-400" />
             <input
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search stations or departments"
-              className={`${inputCls} pl-8 w-56`}
+              placeholder="Search stations or departments..."
+              className="w-60 pl-9 pr-3.5 py-2 rounded-full bg-zinc-50/90 border border-zinc-200/80 text-xs font-medium text-zinc-900 placeholder-zinc-400 focus:outline-none focus:bg-white focus:border-zinc-900 transition"
             />
           </div>
           <button
             type="button"
             onClick={load}
             title="Refresh"
-            className="p-2 rounded-xl border border-zinc-200 bg-white hover:bg-zinc-50 text-zinc-500 cursor-pointer"
+            className="w-9 h-9 rounded-full border border-zinc-200/80 bg-white hover:bg-zinc-50 text-zinc-500 hover:text-zinc-950 flex items-center justify-center cursor-pointer transition"
           >
             <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
           </button>
@@ -194,7 +214,7 @@ export default function StationsView() {
                 setStationError(null);
                 setShowStationForm(true);
               }}
-              className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold cursor-pointer active:scale-[0.98] transition"
+              className="flex items-center gap-1.5 px-4 py-2 rounded-full bg-zinc-950 hover:bg-emerald-700 text-white text-xs font-semibold cursor-pointer active:scale-[0.98] transition shadow-[0_8px_20px_-8px_rgba(9,9,11,0.45)]"
             >
               <Plus className="w-4 h-4" /> Add Station
             </button>
@@ -214,8 +234,8 @@ export default function StationsView() {
       )}
 
       {loading && stations.length === 0 ? (
-        <div className="p-10 flex justify-center bg-white fintech-card rounded-2xl">
-          <Loader2 className="w-5 h-5 animate-spin text-emerald-600" />
+        <div className="p-12 flex justify-center bg-white fintech-card rounded-2xl">
+          <LogoSpinner size="md" label="Loading stations & departments..." />
         </div>
       ) : grouped.length === 0 ? (
         <div className="p-10 text-center text-xs text-zinc-500 bg-white fintech-card rounded-2xl">
@@ -230,15 +250,15 @@ export default function StationsView() {
               <span className="text-[10px] text-zinc-400">{list.length} stations</span>
             </div>
 
-            <div className="grid grid-cols-1 xl:grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
               {list.map((st) => (
-                <div key={st.id} className="p-4 bg-white fintech-card rounded-2xl space-y-3">
+                <div key={st.id} className="p-5 bg-white fintech-card space-y-3.5">
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
-                      <div className="text-sm font-bold text-zinc-950 truncate">{st.name}</div>
-                      <div className="text-[11px] text-zinc-500 truncate">{st.location || 'No address set'}</div>
+                      <div className="text-[14px] font-bold text-zinc-950 truncate tracking-[-0.01em]">{st.name}</div>
+                      <div className="text-[11.5px] text-zinc-500 truncate mt-0.5">{st.location || 'No address set'}</div>
                     </div>
-                    <span className="shrink-0 text-[10px] font-bold px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-800 ring-1 ring-emerald-600/20">
+                    <span className="shrink-0 text-[10.5px] font-mono font-bold px-2.5 py-1 rounded-full bg-zinc-100 text-zinc-800 border border-zinc-200/80">
                       {st.code}
                     </span>
                   </div>
@@ -327,10 +347,10 @@ export default function StationsView() {
 
       {/* Add station modal */}
       {showStationForm && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-xs">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-zinc-950/50 backdrop-blur-md">
           <form
             onSubmit={submitStation}
-            className="w-full max-w-md bg-white rounded-2xl shadow-xl border border-zinc-200 p-5 space-y-3"
+            className="ems-modal-shell w-full max-w-md bg-white rounded-[28px] shadow-2xl border border-zinc-200 p-6 space-y-3.5"
           >
             <div className="flex items-center justify-between">
               <h3 className="text-sm font-extrabold text-zinc-950">Add New Station</h3>
@@ -346,19 +366,21 @@ export default function StationsView() {
 
             <div>
               <label className="block text-[11px] font-semibold text-zinc-700 mb-1">Region</label>
-              <select
-                required
-                value={sRegion}
-                onChange={(e) => setSRegion(e.target.value ? Number(e.target.value) : '')}
-                className={inputCls}
+              <Select
+                value={sRegion ? String(sRegion) : undefined}
+                onValueChange={(val) => setSRegion(val ? Number(val) : '')}
               >
-                <option value="">Select region</option>
-                {regions.map((r) => (
-                  <option key={r.id} value={r.id}>
-                    {r.name}
-                  </option>
-                ))}
-              </select>
+                <SelectTrigger className="h-9 text-xs">
+                  <SelectValue placeholder="Select region" />
+                </SelectTrigger>
+                <SelectContent>
+                  {regions.map((r) => (
+                    <SelectItem key={r.id} value={String(r.id)}>
+                      {r.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
             <div className="grid grid-cols-3 gap-2">
               <div className="col-span-2">

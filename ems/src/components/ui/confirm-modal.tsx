@@ -35,7 +35,7 @@ export default function ConfirmModal({
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-xs animate-in fade-in duration-150">
       <div
-        className="w-full max-w-md bg-white border border-zinc-200/80 rounded-2xl shadow-xl overflow-hidden animate-in zoom-in-95 duration-150"
+        className="ems-modal-shell w-full max-w-md bg-white border border-zinc-200/80 rounded-[24px] shadow-2xl overflow-hidden animate-in zoom-in-95 duration-150"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between px-6 py-4 border-b border-zinc-100">

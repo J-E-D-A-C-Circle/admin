@@ -2,14 +2,15 @@
 
 import { useState, useEffect, useMemo, useRef } from 'react';
 import Image from 'next/image';
-import { 
-  Package, 
-  Receipt, 
-  Car, 
-  ArrowRight, 
-  Clock, 
-  Search, 
-  RefreshCw
+import {
+  Package,
+  Mail,
+  Car,
+  ArrowUpRight,
+  Clock,
+  Search,
+  RefreshCw,
+  X,
 } from 'lucide-react';
 
 interface ServiceDetail {
@@ -29,12 +30,11 @@ interface ServiceStatus {
 }
 
 export default function CentralPortal() {
-  const [status, setStatus] = useState<ServiceStatus>({
+  const [, setStatus] = useState<ServiceStatus>({
     ams: null,
     ems: null,
     fleet: null,
   });
-  const [loading, setLoading] = useState(true);
   const [currentTime, setCurrentTime] = useState<string>('');
   const [currentDate, setCurrentDate] = useState<string>('');
   const [searchQuery, setSearchQuery] = useState('');
@@ -54,7 +54,6 @@ export default function CentralPortal() {
           fleet: data.fleet,
           details: data.details,
         });
-        setLoading(false);
         setIsRefreshing(false);
         return;
       }
@@ -92,7 +91,6 @@ export default function CentralPortal() {
         fleet: fleetRes,
       },
     });
-    setLoading(false);
     setIsRefreshing(false);
   };
 
@@ -141,53 +139,57 @@ export default function CentralPortal() {
     };
   }, []);
 
-  // Modules definition
   const modules = [
     {
       id: 'ams',
-      number: '01',
       title: 'Asset Management System',
       acronym: 'AMS',
       url: `http://${host}:3001`,
-      color: 'emerald',
-      gradient: 'from-emerald-500 to-teal-500',
-      borderColor: 'border-slate-200 hover:border-emerald-500/80',
-      glowColor: 'hover:shadow-emerald-500/10',
-      iconBg: 'bg-emerald-50 text-emerald-600 border border-emerald-100',
-      btnBg: 'bg-emerald-600 hover:bg-emerald-700 text-white shadow-md shadow-emerald-600/20',
       icon: Package,
+      accentBar: 'from-emerald-600 via-emerald-500 to-teal-500',
+      borderHover: 'hover:border-emerald-500/40',
+      orbBg: 'bg-emerald-500/10',
+      ringStroke: 'border-emerald-500/15',
+      iconSurface: 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-600/15',
+      iconHover: 'group-hover:bg-emerald-600 group-hover:text-white group-hover:ring-emerald-600',
+      ctaSurface:
+        'bg-zinc-950 text-white group-hover:bg-emerald-700 shadow-[0_8px_20px_-10px_rgba(9,9,11,0.45)] group-hover:shadow-[0_12px_24px_-10px_rgba(4,120,87,0.55)]',
+      ctaBadge: 'bg-white/15 text-white',
     },
     {
       id: 'ems',
-      number: '02',
       title: 'Ghana Post Tracking',
       acronym: 'EMS',
       url: `http://${host}:3002`,
-      color: 'cyan',
-      gradient: 'from-cyan-500 to-blue-500',
-      borderColor: 'border-slate-200 hover:border-cyan-500/80',
-      glowColor: 'hover:shadow-cyan-500/10',
-      iconBg: 'bg-cyan-50 text-cyan-600 border border-cyan-100',
-      btnBg: 'bg-cyan-600 hover:bg-cyan-700 text-white shadow-md shadow-cyan-600/20',
-      icon: Receipt,
+      icon: Mail,
+      accentBar: 'from-teal-600 via-cyan-500 to-sky-500',
+      borderHover: 'hover:border-teal-500/40',
+      orbBg: 'bg-cyan-500/10',
+      ringStroke: 'border-cyan-500/15',
+      iconSurface: 'bg-teal-50 text-teal-700 ring-1 ring-teal-600/15',
+      iconHover: 'group-hover:bg-teal-600 group-hover:text-white group-hover:ring-teal-600',
+      ctaSurface:
+        'bg-zinc-950 text-white group-hover:bg-teal-700 shadow-[0_8px_20px_-10px_rgba(9,9,11,0.45)] group-hover:shadow-[0_12px_24px_-10px_rgba(15,118,110,0.55)]',
+      ctaBadge: 'bg-white/15 text-white',
     },
     {
       id: 'fleet',
-      number: '03',
       title: 'Fleet Management System',
       acronym: 'FMS',
       url: `http://${host}:3003`,
-      color: 'indigo',
-      gradient: 'from-indigo-500 to-violet-500',
-      borderColor: 'border-slate-200 hover:border-indigo-500/80',
-      glowColor: 'hover:shadow-indigo-500/10',
-      iconBg: 'bg-indigo-50 text-indigo-600 border border-indigo-100',
-      btnBg: 'bg-indigo-600 hover:bg-indigo-700 text-white shadow-md shadow-indigo-600/20',
       icon: Car,
+      accentBar: 'from-blue-700 via-indigo-600 to-blue-500',
+      borderHover: 'hover:border-blue-500/40',
+      orbBg: 'bg-blue-500/10',
+      ringStroke: 'border-blue-500/15',
+      iconSurface: 'bg-blue-50 text-blue-700 ring-1 ring-blue-600/15',
+      iconHover: 'group-hover:bg-blue-700 group-hover:text-white group-hover:ring-blue-700',
+      ctaSurface:
+        'bg-zinc-950 text-white group-hover:bg-blue-700 shadow-[0_8px_20px_-10px_rgba(9,9,11,0.45)] group-hover:shadow-[0_12px_24px_-10px_rgba(29,78,216,0.55)]',
+      ctaBadge: 'bg-white/15 text-white',
     },
   ];
 
-  // Filter modules based on search input
   const filteredModules = useMemo(() => {
     if (!searchQuery.trim()) return modules;
     const q = searchQuery.toLowerCase();
@@ -196,149 +198,170 @@ export default function CentralPortal() {
         m.title.toLowerCase().includes(q) ||
         m.acronym.toLowerCase().includes(q)
     );
-  }, [searchQuery, modules]);
+  }, [searchQuery, host]);
 
   return (
-    <div className="min-h-screen bg-slate-50/70 text-slate-900 flex flex-col justify-between relative overflow-x-hidden selection:bg-emerald-100 selection:text-emerald-900">
-      {/* Background Ambience: Subtle Cyber Dot Pattern & Radial Lighting */}
-      <div className="fixed inset-0 bg-grid-pattern-light pointer-events-none opacity-80 z-0" />
-      <div className="fixed inset-0 bg-radial-light pointer-events-none z-0" />
+    <div className="min-h-screen bg-[#f7f8fa] text-zinc-950 flex flex-col justify-between relative overflow-x-hidden selection:bg-emerald-100 selection:text-emerald-950">
+      {/* Precision Sovereign Top Hairline */}
+      <div className="fixed top-0 left-0 right-0 h-[3px] ghana-hairline z-[60]" />
+
+      {/* Architectural Backdrop */}
+      <div className="fixed inset-0 bg-architectural-grid pointer-events-none z-0" />
+      <div className="fixed inset-0 bg-studio-ambient pointer-events-none z-0" />
 
       <div className="relative z-10 flex flex-col min-h-screen">
-        {/* TOP ENTERPRISE NAVIGATION BAR */}
-        <header className="w-full bg-white/90 backdrop-blur-md border-b border-slate-200/90 sticky top-0 z-50 shadow-xs">
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-4">
-            {/* Left: Official DVLA Crest & Gateway Identity */}
-            <div className="flex items-center gap-3">
-              <div className="relative flex items-center justify-center p-1 rounded-xl bg-slate-50 border border-slate-200 shadow-xs">
+        {/* FLOATING GLASS NAVIGATION BAR */}
+        <header className="w-full bg-white/75 backdrop-blur-2xl border-b border-zinc-900/[0.06] sticky top-[3px] z-50">
+          <div className="max-w-6xl mx-auto px-5 sm:px-8 h-[72px] flex items-center justify-between gap-4">
+            {/* Brand Identity */}
+            <div className="flex items-center gap-3.5">
+              <div className="relative w-12 h-12 flex items-center justify-center p-0 overflow-hidden rounded-2xl bg-white border border-zinc-200/80 shadow-[0_2px_10px_-3px_rgba(9,9,11,0.08)] shrink-0">
                 <Image
                   src="/logo.png"
                   alt="DVLA Official Emblem"
                   width={140}
-                  height={56}
-                  className="h-10 sm:h-11 w-auto object-contain"
+                  height={140}
+                  className="h-full w-full object-contain scale-[1.18]"
                   priority
                 />
               </div>
               <div className="flex flex-col">
-                <span className="font-extrabold text-sm sm:text-base tracking-tight text-black">
-                  Dvla Administration portal
+                <span className="font-extrabold text-[15px] sm:text-base tracking-[-0.02em] text-black leading-tight">
+                  DVLA Administration Portal
                 </span>
-                <span className="text-[11px] font-mono text-slate-500 uppercase tracking-wider">
+                <span className="text-[11px] font-medium text-zinc-500 tracking-[0.02em] mt-0.5">
                   Driver &amp; Vehicle Licensing Authority &bull; Ghana
                 </span>
               </div>
             </div>
 
-            {/* Right: Accra Clock & Refresh */}
+            {/* Right Controls */}
             <div className="flex items-center gap-2.5">
-              {/* Accra Local Time */}
               {currentTime && (
-                <div className="hidden lg:flex items-center gap-2 px-3 py-1.5 rounded-lg bg-slate-100/80 border border-slate-200 text-xs font-mono text-slate-700 shadow-xs">
-                  <Clock className="w-3.5 h-3.5 text-amber-600" />
-                  <span className="text-slate-500">{currentDate}</span>
-                  <span className="text-slate-400">|</span>
-                  <span className="font-semibold text-slate-900">{currentTime} GMT</span>
+                <div className="hidden md:flex items-center gap-2 px-3.5 py-2 rounded-full bg-white/90 border border-zinc-200/80 text-xs text-zinc-600 shadow-[0_1px_3px_rgba(9,9,11,0.04)] tabular-nums">
+                  <Clock className="w-3.5 h-3.5 text-emerald-700" />
+                  <span className="font-medium text-zinc-500">{currentDate}</span>
+                  <span className="w-1 h-1 rounded-full bg-zinc-300" />
+                  <span className="font-bold text-black">{currentTime} GMT</span>
                 </div>
               )}
 
-              {/* Refresh Button */}
               <button
                 onClick={fetchStatus}
                 disabled={isRefreshing}
-                title="Refresh Service Telemetry"
-                className="p-2 rounded-lg bg-white border border-slate-200 text-slate-500 hover:text-slate-800 hover:border-slate-300 shadow-xs transition-colors cursor-pointer"
+                title="Refresh"
+                className="w-9 h-9 rounded-full bg-white/90 border border-zinc-200/80 text-zinc-500 hover:text-black hover:border-zinc-300 hover:bg-white shadow-[0_1px_3px_rgba(9,9,11,0.04)] flex items-center justify-center transition-all cursor-pointer active:scale-95"
               >
                 <RefreshCw
-                  className={`w-4 h-4 ${isRefreshing ? 'animate-spin text-emerald-600' : ''}`}
+                  className={`w-4 h-4 ${isRefreshing ? 'animate-spin text-emerald-700' : ''}`}
                 />
               </button>
             </div>
           </div>
         </header>
 
-        {/* HERO SECTION */}
-        <section className="max-w-7xl mx-auto px-4 sm:px-6 pt-10 pb-6 w-full flex flex-col items-center text-center">
-          <h1 className="text-3xl sm:text-4xl lg:text-5xl font-extrabold tracking-tight text-black mb-3 max-w-4xl leading-tight">
+        {/* HERO & SEARCH */}
+        <section className="max-w-6xl mx-auto px-5 sm:px-8 pt-16 sm:pt-20 pb-8 w-full flex flex-col items-center text-center animate-fade-up">
+          <h1 className="text-4xl sm:text-5xl lg:text-[56px] font-extrabold tracking-[-0.04em] text-black mb-4 max-w-3xl leading-[1.06]">
             DVLA Administration Portal
           </h1>
 
-          <p className="text-slate-600 text-sm sm:text-base max-w-2xl leading-relaxed mb-6">
+          <p className="text-zinc-600 text-[15px] sm:text-[17px] max-w-xl leading-relaxed font-normal mb-9">
             Access and manage DVLA assets, Ghana Post tracking, and fleet operations in one place.
           </p>
 
-          {/* Quick Search Bar */}
-          <div className="w-full max-w-2xl relative mb-2">
-            <div className="relative flex items-center">
-              <Search className="absolute left-4 w-4 h-4 text-slate-400 pointer-events-none" />
+          {/* Sculpted Pill Search Bar */}
+          <div className="w-full max-w-xl relative">
+            <div className="portal-search relative flex items-center rounded-2xl bg-white border border-zinc-200/90 focus-within:border-emerald-600/60 transition-all duration-200">
+              <Search className="absolute left-4 w-[18px] h-[18px] text-zinc-400 pointer-events-none" />
               <input
                 ref={searchInputRef}
                 type="text"
                 placeholder="Search"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="w-full pl-11 pr-16 py-3 rounded-xl bg-white border border-slate-200 text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/10 shadow-xs transition-all"
+                className="w-full pl-12 pr-12 py-4 rounded-2xl bg-transparent text-[15px] text-black placeholder-zinc-400 focus:outline-none"
               />
               {searchQuery && (
-                <div className="absolute right-3 flex items-center">
-                  <button
-                    onClick={() => setSearchQuery('')}
-                    className="text-xs text-slate-500 hover:text-slate-700 px-1.5 py-0.5 rounded cursor-pointer"
-                  >
-                    Clear
-                  </button>
-                </div>
+                <button
+                  onClick={() => setSearchQuery('')}
+                  aria-label="Clear search"
+                  className="absolute right-3 w-7 h-7 rounded-full bg-zinc-100 hover:bg-zinc-200 text-zinc-500 hover:text-black flex items-center justify-center transition-colors cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
               )}
             </div>
           </div>
         </section>
 
-        {/* CORE ENTERPRISE MODULES GRID */}
-        <main className="max-w-7xl mx-auto px-4 sm:px-6 py-6 w-full flex-1">
+        {/* WORKSPACE BENTO CARDS */}
+        <main className="max-w-6xl mx-auto px-5 sm:px-8 pt-6 pb-16 w-full flex-1 flex flex-col justify-center">
           {filteredModules.length === 0 ? (
-            <div className="p-12 text-center rounded-2xl bg-white border border-slate-200 shadow-sm">
-              <Search className="w-8 h-8 text-slate-400 mx-auto mb-3" />
-              <p className="text-base font-semibold text-slate-800">No matching modules or workflows found</p>
-              <p className="text-xs text-slate-500 mt-1">Try searching for &quot;assets&quot;, &quot;fleet&quot;, or &quot;expenditure&quot;.</p>
+            <div className="max-w-md mx-auto w-full p-12 text-center rounded-[28px] bg-white border border-zinc-200/80 shadow-sm">
+              <div className="w-12 h-12 rounded-2xl bg-zinc-100 text-zinc-400 flex items-center justify-center mx-auto mb-4">
+                <Search className="w-5 h-5" />
+              </div>
+              <p className="text-base font-bold text-black">No matching systems found</p>
+              <p className="text-xs text-zinc-500 mt-1.5">
+                Try searching for &quot;Asset&quot;, &quot;Ghana Post&quot;, or &quot;Fleet&quot;.
+              </p>
               <button
                 onClick={() => setSearchQuery('')}
-                className="mt-4 px-4 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-xs font-medium text-white transition-colors cursor-pointer"
+                className="mt-5 px-5 py-2.5 rounded-xl bg-black hover:bg-zinc-800 text-xs font-semibold text-white transition-colors cursor-pointer"
               >
-                Clear Search Filter
+                Clear Search
               </button>
             </div>
           ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-              {filteredModules.map((mod) => {
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-6 lg:gap-7">
+              {filteredModules.map((mod, idx) => {
                 const IconComponent = mod.icon;
                 return (
                   <a
                     key={mod.id}
                     href={mod.url}
-                    className={`group relative rounded-2xl bg-white border ${mod.borderColor} p-6 sm:p-7 flex flex-col justify-between transition-all duration-300 hover:-translate-y-1 hover:shadow-xl ${mod.glowColor} overflow-hidden shadow-sm cursor-pointer`}
+                    style={{ animationDelay: `${idx * 70}ms` }}
+                    className={`portal-card animate-fade-up group relative rounded-[28px] border border-zinc-200/80 ${mod.borderHover} p-7 sm:p-8 flex flex-col justify-between min-h-[236px] overflow-hidden cursor-pointer`}
                   >
-                    {/* Top Decorative Gradient Accent */}
+                    {/* Precision top accent edge */}
                     <div
-                      className={`absolute top-0 left-0 right-0 h-1.5 bg-gradient-to-r ${mod.gradient}`}
+                      className={`absolute top-0 left-0 right-0 h-1 bg-gradient-to-r ${mod.accentBar} opacity-90 group-hover:h-1.5 transition-all duration-300`}
                     />
 
-                    <div className="flex items-center gap-3.5 mb-2">
+                    {/* Subtle Architectural Corner Motif */}
+                    <div
+                      className={`pointer-events-none absolute -top-12 -right-12 w-36 h-36 rounded-full ${mod.orbBg} blur-2xl opacity-60 group-hover:opacity-100 group-hover:scale-125 transition-all duration-500`}
+                    />
+                    <div
+                      className={`pointer-events-none absolute -top-8 -right-8 w-28 h-28 rounded-full border ${mod.ringStroke} group-hover:scale-110 transition-transform duration-500`}
+                    />
+
+                    {/* Header Row: Icon directly next to Title */}
+                    <div className="relative z-10 flex items-center gap-4 pt-2">
                       <div
-                        className={`w-12 h-12 shrink-0 rounded-2xl ${mod.iconBg} flex items-center justify-center shadow-xs group-hover:scale-105 transition-transform duration-300`}
+                        className={`w-14 h-14 shrink-0 rounded-2xl ${mod.iconSurface} ${mod.iconHover} flex items-center justify-center transition-all duration-300 shadow-[0_4px_12px_-4px_rgba(9,9,11,0.08)]`}
                       >
-                        <IconComponent className="w-6 h-6" />
+                        <IconComponent className="w-6 h-6 transition-transform duration-300 group-hover:scale-110" />
                       </div>
-                      <h2 className="text-xl font-bold text-slate-900 group-hover:text-emerald-700 transition-colors">
+                      <h2 className="text-[21px] sm:text-[22px] font-extrabold tracking-[-0.025em] text-black leading-[1.2]">
                         {mod.title}
                       </h2>
                     </div>
 
-                    {/* Launch Workspace CTA Button */}
+                    {/* Subtle Architectural Divider */}
+                    <div className="relative z-10 my-6 h-px w-full bg-gradient-to-r from-zinc-200/80 via-zinc-200/40 to-transparent" />
+
+                    {/* Sleek CTA Button */}
                     <div
-                      className={`inline-flex items-center justify-between w-full py-3.5 px-5 rounded-xl font-bold text-xs sm:text-sm ${mod.btnBg} transition-all duration-200 group/btn mt-4`}
+                      className={`relative z-10 inline-flex items-center justify-between w-full py-3.5 pl-5 pr-3.5 rounded-2xl font-bold text-sm tracking-[-0.01em] ${mod.ctaSurface} transition-all duration-300`}
                     >
                       <span>Visit {mod.acronym}</span>
-                      <ArrowRight className="w-4 h-4 group-hover/btn:translate-x-1 transition-transform" />
+                      <span
+                        className={`w-8 h-8 rounded-xl ${mod.ctaBadge} flex items-center justify-center transition-transform duration-300 group-hover:translate-x-0.5 group-hover:-translate-y-0.5`}
+                      >
+                        <ArrowUpRight className="w-4 h-4" />
+                      </span>
                     </div>
                   </a>
                 );
@@ -347,34 +370,41 @@ export default function CentralPortal() {
           )}
         </main>
 
-        {/* INSTITUTIONAL FOOTER */}
-        <footer className="w-full bg-white border-t border-slate-200 py-6 mt-12 shadow-xs">
-          <div className="max-w-7xl mx-auto px-4 sm:px-6">
-            <div className="flex flex-col sm:flex-row items-center justify-between gap-4 pb-5 border-b border-slate-100">
-              <div className="flex items-center gap-3">
-                <Image
-                  src="/logo.png"
-                  alt="DVLA Logo"
-                  width={120}
-                  height={50}
-                  className="h-9 w-auto object-contain"
-                />
+        {/* ARCHITECTURAL FOOTER */}
+        <footer className="w-full bg-white/80 backdrop-blur-xl border-t border-zinc-900/[0.06] py-7">
+          <div className="max-w-6xl mx-auto px-5 sm:px-8">
+            <div className="flex flex-col sm:flex-row items-center justify-between gap-4 pb-5 border-b border-zinc-200/60">
+              <div className="flex items-center gap-3.5">
+                <div className="w-10 h-10 p-0 overflow-hidden rounded-xl bg-white border border-zinc-200/80 flex items-center justify-center shrink-0">
+                  <Image
+                    src="/logo.png"
+                    alt="DVLA Logo"
+                    width={120}
+                    height={120}
+                    className="h-full w-full object-contain scale-[1.18]"
+                  />
+                </div>
                 <div className="text-left">
-                  <p className="text-xs font-bold text-slate-900 uppercase tracking-tight">
+                  <p className="text-xs font-extrabold text-black tracking-[-0.01em]">
                     Driver and Vehicle Licensing Authority (DVLA)
                   </p>
-                  <p className="text-[11px] text-slate-500">
+                  <p className="text-[11px] text-zinc-500 mt-0.5">
                     Republic of Ghana &bull; National Headquarters, Cantonments, Accra
                   </p>
                 </div>
               </div>
 
-              <div className="flex items-center gap-4 text-[11px] font-mono text-slate-500">
-                <span>IT Support: support@dvla.gov.gh</span>
+              <div className="flex items-center gap-3 text-xs font-medium text-zinc-600">
+                <a
+                  href="mailto:itsupport@dvla.gov.gh"
+                  className="px-3.5 py-1.5 rounded-full bg-zinc-100/80 hover:bg-zinc-200/70 text-zinc-700 hover:text-black transition-colors"
+                >
+                  IT Support: itsupport@dvla.gov.gh
+                </a>
               </div>
             </div>
 
-            <div className="text-center sm:text-left text-[11px] font-mono text-slate-400 pt-4">
+            <div className="text-center sm:text-left text-[11px] text-zinc-400 pt-4 font-medium">
               &copy; {new Date().getFullYear()} Driver &amp; Vehicle Licensing Authority. All Rights Reserved.
             </div>
           </div>

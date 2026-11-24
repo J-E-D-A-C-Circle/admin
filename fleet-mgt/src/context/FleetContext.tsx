@@ -3,6 +3,7 @@
 import React, { createContext, useContext, useState, useCallback, useEffect } from 'react';
 import { Vehicle, MaintenanceLog, FuelLog, Station, AssignmentLog, Driver, CMSData } from '../types/fleet';
 import { STATIONS, INITIAL_VEHICLES, INITIAL_MAINTENANCE_LOGS, INITIAL_FUEL_LOGS, INITIAL_ASSIGNMENT_LOGS, INITIAL_DRIVERS, DEFAULT_CMS_DATA } from '../data/mockFleetData';
+import { useToast } from '../components/ui/toast';
 
 export interface SystemSettings {
   roadWorthyThreshold: number; // in days
@@ -51,6 +52,7 @@ interface FleetContextType {
 const FleetContext = createContext<FleetContextType | undefined>(undefined);
 
 export function FleetProvider({ children }: { children: React.ReactNode }) {
+  const toast = useToast();
   const [vehicles, setVehicles] = useState<Vehicle[]>(INITIAL_VEHICLES);
   const [maintenanceLogs, setMaintenanceLogs] = useState<MaintenanceLog[]>(INITIAL_MAINTENANCE_LOGS);
   const [fuelLogs, setFuelLogs] = useState<FuelLog[]>(INITIAL_FUEL_LOGS);
@@ -58,13 +60,15 @@ export function FleetProvider({ children }: { children: React.ReactNode }) {
   const [stations, setStations] = useState<Station[]>(STATIONS);
   const [drivers, setDrivers] = useState<Driver[]>(INITIAL_DRIVERS);
   const [cmsData, setCmsData] = useState<CMSData>(DEFAULT_CMS_DATA);
-  const [theme, setTheme] = useState<'dark' | 'light'>('dark');
+  const [theme, setTheme] = useState<'dark' | 'light'>('light');
 
   useEffect(() => {
     if (typeof window !== 'undefined') {
       const storedTheme = localStorage.getItem('fleet-theme');
       if (storedTheme === 'dark' || storedTheme === 'light') {
         setTheme(storedTheme);
+      } else {
+        setTheme('light');
       }
     }
   }, []);
@@ -301,13 +305,13 @@ export function FleetProvider({ children }: { children: React.ReactNode }) {
       adminBranch: "DVLA Headquarters",
       fuelPricePerLiter: 15
     });
-    alert('Database reset successful. All values restored to initial seeds.');
-  }, []);
+    toast.success('Database reset successful. All values restored to initial seeds.', 'Database Restored');
+  }, [toast]);
 
   const simulateFleetTravel = useCallback(() => {
     const activeUnits = vehicles.filter(v => v.status === 'Active' || v.status === 'In Service');
     if (activeUnits.length === 0) {
-      alert('Simulation Aborted: No active vehicles in service.');
+      toast.warning('Simulation Aborted: No active vehicles in service.', 'No Active Fleet Units');
       return;
     }
     
@@ -335,8 +339,11 @@ export function FleetProvider({ children }: { children: React.ReactNode }) {
       
       setFuelLogs(prev => [newFuelLog, ...prev]);
     });
-    alert('Simulated fleet travel successfully logged. Check Fuel Tracking logs or individual reports to see updated distances!');
-  }, [vehicles, fuelLogs, systemSettings.fuelPricePerLiter]);
+    toast.success(
+      'Simulated fleet travel logged. Check Fuel Tracking or Performance Reports for updated distances.',
+      'Simulation Complete'
+    );
+  }, [vehicles, fuelLogs, systemSettings.fuelPricePerLiter, toast]);
 
   return (
     <FleetContext.Provider value={{

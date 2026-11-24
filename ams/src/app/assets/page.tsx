@@ -33,6 +33,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/components/ui/card';
+import { LogoSpinner } from '@/components/ui/logo-spinner';
 import { TablePagination } from '@/components/ui/table-pagination';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -747,7 +748,7 @@ export default function AssetsPage() {
       <div className="bg-slate-900 border border-slate-800 rounded-xl overflow-hidden shadow-sm">
         {loading ? (
           <div className="flex h-64 items-center justify-center">
-            <Loader2 className="w-8 h-8 animate-spin text-amber-500" />
+            <LogoSpinner size="md" label="Loading asset inventory..." />
           </div>
         ) : assets.length === 0 ? (
           <div className="text-center py-16 text-slate-500">

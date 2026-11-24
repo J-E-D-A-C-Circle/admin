@@ -22,6 +22,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { TablePagination } from '@/components/ui/table-pagination';
+import { LogoSpinner } from '@/components/ui/logo-spinner';
 
 type Transfer = {
   id: number;
@@ -430,8 +431,8 @@ export default function TransfersPage() {
               <tbody>
                 {loading ? (
                   <tr>
-                    <td colSpan={8} className="px-4 py-16 text-center">
-                      <Loader2 className="w-6 h-6 animate-spin text-amber-500 mx-auto" />
+                    <td colSpan={8} className="px-4 py-14 text-center">
+                      <LogoSpinner size="sm" label="Loading asset transfers..." />
                     </td>
                   </tr>
                 ) : transfers.length === 0 ? (

@@ -1,14 +1,6 @@
 import type { Metadata } from 'next';
-import { Public_Sans } from 'next/font/google';
 import './globals.css';
 import LayoutClientWrapper from '@/app/layout-client';
-
-const publicSans = Public_Sans({
-  weight: ['300', '400', '500', '600', '700', '800'],
-  subsets: ['latin'],
-  display: 'swap',
-  variable: '--font-public-sans',
-});
 
 export const metadata: Metadata = {
   title: 'DVLA Asset Management System',
@@ -23,13 +15,19 @@ export default function RootLayout({
   return (
     <html lang="en" className="h-full" suppressHydrationWarning>
       <head>
+        <link rel="preconnect" href="https://fonts.googleapis.com" />
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
+        <link
+          href="https://fonts.googleapis.com/css2?family=Poppins:ital,wght@0,300;0,400;0,500;0,600;0,700;0,800;0,900;1,400&display=swap"
+          rel="stylesheet"
+        />
         <script
           dangerouslySetInnerHTML={{
             __html: `
               (function() {
                 try {
                   var stored = localStorage.getItem('dams_theme');
-                  var theme = stored || 'dark';
+                  var theme = stored || 'light';
                   if (theme === 'dark') {
                     document.documentElement.classList.add('dark');
                     document.documentElement.classList.remove('light');
@@ -43,7 +41,7 @@ export default function RootLayout({
           }}
         />
       </head>
-      <body className={`${publicSans.variable} font-sans h-full bg-slate-950 text-slate-100 antialiased`}>
+      <body className="font-sans h-full bg-slate-950 text-slate-100 antialiased">
         <LayoutClientWrapper>{children}</LayoutClientWrapper>
       </body>
     </html>

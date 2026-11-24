@@ -6,6 +6,7 @@ import {
   Lock,
   User as UserIcon,
   ArrowRight,
+  ArrowLeft,
   Loader2,
   Eye,
   EyeOff,
@@ -33,8 +34,12 @@ export default function LoginPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [portalUrl, setPortalUrl] = useState('http://localhost:3000');
 
   useEffect(() => {
+    if (typeof window !== 'undefined' && window.location.hostname) {
+      setPortalUrl(`http://${window.location.hostname}:3000`);
+    }
     // Clear old auth
     localStorage.removeItem('dams_token');
     localStorage.removeItem('dams_user');
@@ -94,10 +99,12 @@ export default function LoginPage() {
       className="lg-page"
       style={
         {
-          '--lg-accent': '#d97706',
-          '--lg-accent-dark': '#b45309',
-          '--lg-accent-soft': '#fef3e2',
-          '--lg-accent-ring': '#f6d9a8',
+          '--lg-accent': '#047857',
+          '--lg-accent-dark': '#065f46',
+          '--lg-accent-light': '#34d399',
+          '--lg-accent-glow': 'rgba(16, 185, 129, 0.28)',
+          '--lg-accent-soft': 'rgba(4, 120, 87, 0.1)',
+          '--lg-accent-ring': '#a7f3d0',
         } as React.CSSProperties
       }
     >
@@ -134,8 +141,13 @@ export default function LoginPage() {
           </div>
 
           <div className="lg-foot">
-            <span className="lg-dot" />
-            DVLA Asset Management &middot; Authorized Personnel Only
+            <span className="lg-foot-status">
+              <span className="lg-dot" />
+              Authorized Personnel Only
+            </span>
+            <a href={portalUrl} className="lg-back">
+              <ArrowLeft /> Portal
+            </a>
           </div>
         </section>
 

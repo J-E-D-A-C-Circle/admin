@@ -9,8 +9,17 @@ import {
 } from 'lucide-react';
 import { useFleet } from '@/context/FleetContext';
 import { FuelLog } from '@/types/fleet';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
+import { useToast } from '@/components/ui/toast';
 
 export default function FuelPage() {
+  const toast = useToast();
   const { 
     vehicles, 
     fuelLogs, 
@@ -57,7 +66,10 @@ export default function FuelPage() {
     
     const vStats = getOdometerStats(fuelForm.vehicleId);
     if (Number(fuelForm.odometerReading) <= vStats.currentOdometer) {
-      alert(`Invalid Odometer! Reading must be higher than current odometer of ${vStats.currentOdometer.toLocaleString()} km.`);
+      toast.error(
+        `Reading must be higher than current odometer of ${vStats.currentOdometer.toLocaleString()} km.`,
+        'Invalid Odometer'
+      );
       return;
     }
 
@@ -71,6 +83,11 @@ export default function FuelPage() {
     };
 
     addFuel(newLog);
+    const vObj = vehicles.find(v => v.id === fuelForm.vehicleId);
+    toast.success(
+      `Logged ${newLog.liters}L (${newLog.cost.toLocaleString()} GHS) for ${vObj ? vObj.plateNumber : 'fleet unit'}.`,
+      'Fuel Dispatch Recorded'
+    );
     
     // Reset Form
     setFuelForm({
@@ -113,15 +130,19 @@ export default function FuelPage() {
               <form onSubmit={handleSaveFuel} style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
                 <div className="form-row">
                   <label>Select Fleet Unit</label>
-                  <select 
-                    className="form-select"
+                  <Select
                     value={fuelForm.vehicleId}
-                    onChange={(e) => setFuelForm(prev => ({ ...prev, vehicleId: e.target.value }))}
+                    onValueChange={(val) => setFuelForm(prev => ({ ...prev, vehicleId: val }))}
                   >
-                    {vehicles.map(v => (
-                      <option key={v.id} value={v.id}>{v.plateNumber} - {v.make} {v.model}</option>
-                    ))}
-                  </select>
+                    <SelectTrigger>
+                      <SelectValue placeholder="Choose fleet vehicle" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {vehicles.map(v => (
+                        <SelectItem key={v.id} value={v.id}>{v.plateNumber} - {v.make} {v.model}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
                 </div>
 
                 <div className="form-grid-2">

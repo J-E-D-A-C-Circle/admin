@@ -49,6 +49,16 @@ import EmsSidebar from '@/components/ems/EmsSidebar';
 import EmsHeader from '@/components/ems/EmsHeader';
 import StationsView from '@/components/ems/StationsView';
 import UsersView from '@/components/ems/UsersView';
+import CmsView from '@/components/ems/CmsView';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
+import { LogoSpinner } from '@/components/ui/logo-spinner';
+import { useToast } from '@/components/ui/toast';
 
 interface DispatchItem {
   id: number;
@@ -191,9 +201,14 @@ export default function EmsPage() {
   const [consignmentItem, setConsignmentItem] = useState<DispatchItem | null>(null);
   const [pfmaModalOpen, setPfmaModalOpen] = useState(false);
 
-  // Notifications feedback
-  const [actionSuccess, setActionSuccess] = useState<string | null>(null);
-  const [actionError, setActionError] = useState<string | null>(null);
+  // Notifications feedback (routed through modern toast system)
+  const toast = useToast();
+  const setActionSuccess = (msg: string | null) => {
+    if (msg) toast.success(msg, 'EMS Action Completed');
+  };
+  const setActionError = (msg: string | null) => {
+    if (msg) toast.error(msg, 'EMS Action Failed');
+  };
   const [submitting, setSubmitting] = useState(false);
 
   // Create Form State
@@ -218,6 +233,16 @@ export default function EmsPage() {
   });
   const [receiptFile, setReceiptFile] = useState<File | null>(null);
   const [receiptPreview, setReceiptPreview] = useState<string | null>(null);
+
+  // Dynamic CMS-managed purposes & operational content settings
+  const [cmsPurposes, setCmsPurposes] = useState<string[]>([...EMS_PURPOSES]);
+  const [cmsSettings, setCmsSettings] = useState({
+    monthlyImprest: 500,
+    cutoffDay: 5,
+    inactivityDays: 7,
+    orgName: 'Driver and Vehicle Licensing Authority (DVLA)',
+    subVoteLabel: 'Official Postal Logistics & Expedited Mail Service',
+  });
 
   // Helper date formatter for postal dispatches
   const formatDispatchDate = (val?: string) => {
@@ -361,12 +386,43 @@ export default function EmsPage() {
     }
   };
 
+  // Fetch dynamic CMS purposes & settings
+  const fetchCmsMeta = async () => {
+    try {
+      const token = (localStorage.getItem('ems_token') || localStorage.getItem('dams_token'));
+      const res = await fetch('/api/ems/cms', {
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+      });
+      const data = await res.json();
+      if (res.ok) {
+        if (Array.isArray(data.purposes) && data.purposes.length > 0) {
+          setCmsPurposes(data.purposes.map((p: { name: string }) => p.name));
+        }
+        if (data.settings) {
+          setCmsSettings({
+            monthlyImprest: Math.max(1, Number(data.settings.monthly_imprest_advance) || 500),
+            cutoffDay: Math.max(1, Math.min(28, Number(data.settings.return_cutoff_day) || 5)),
+            inactivityDays: Math.max(1, Number(data.settings.inactivity_alert_days) || 7),
+            orgName: data.settings.organization_name || 'Driver and Vehicle Licensing Authority (DVLA)',
+            subVoteLabel: data.settings.sub_vote_label || 'Official Postal Logistics & Expedited Mail Service',
+          });
+        }
+      }
+    } catch (err) {
+      console.error('Failed to load CMS metadata', err);
+    }
+  };
+
   useEffect(() => {
     fetchDispatches();
     fetchStats();
     fetchReturns();
     fetchOffices();
     fetchAudit();
+    fetchCmsMeta();
   }, []);
 
   // Handle Create Dispatch
@@ -587,7 +643,7 @@ export default function EmsPage() {
   // Export CSV Helper
   const exportToCSV = (rows: any[], filename: string) => {
     if (!rows.length) {
-      alert('No data available to export.');
+      toast.warning('No data available to export.', 'Export Skipped');
       return;
     }
     const headers = Object.keys(rows[0]).join(',');
@@ -608,6 +664,7 @@ export default function EmsPage() {
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
+    toast.success(`Exported ${rows.length} record(s) to ${filename}.csv.`, 'Export Complete');
   };
 
   // Filtered offices
@@ -624,16 +681,25 @@ export default function EmsPage() {
   }, [offices]);
 
   // Filtered audit logs
+  const [auditSearch, setAuditSearch] = useState('');
   const filteredAuditLogs = useMemo(() => {
+    const q = auditSearch.trim().toLowerCase();
     return auditLogs.filter((log) => {
-      if (auditFilter === 'ALL') return true;
-      return log.eventType === auditFilter;
+      if (auditFilter !== 'ALL' && log.eventType !== auditFilter) return false;
+      if (!q) return true;
+      return (
+        (log.actor || '').toLowerCase().includes(q) ||
+        (log.role || '').toLowerCase().includes(q) ||
+        (log.station || '').toLowerCase().includes(q) ||
+        (log.eventType || '').toLowerCase().replace(/_/g, ' ').includes(q) ||
+        (log.details || '').toLowerCase().includes(q)
+      );
     });
-  }, [auditLogs, auditFilter]);
+  }, [auditLogs, auditFilter, auditSearch]);
 
   return (
-    <div className="flex h-screen bg-zinc-50/70 text-zinc-900 font-sans overflow-hidden">
-      {/* ── Dedicated GhanaPost EMS Sidebar (No Asset Elements) ── */}
+    <div className="flex h-screen bg-[#f7f8fa] text-zinc-900 font-sans overflow-hidden">
+      {/* ── Dedicated GhanaPost EMS Sidebar ── */}
       <EmsSidebar
         collapsed={collapsed}
         onCollapseChange={setCollapsed}
@@ -655,6 +721,7 @@ export default function EmsPage() {
         {/* Dedicated GhanaPost EMS Top Header */}
         <EmsHeader
           onToggleSidebar={() => setMobileOpen(true)}
+          activeView={activeView}
           pendingCount={stats?.month.pendingCount || 0}
           totalLettersMonth={stats?.month.totalLetters || 0}
           totalCostMonth={stats?.month.totalCost || 0}
@@ -662,287 +729,224 @@ export default function EmsPage() {
         />
 
         {/* Content Container */}
-        <main className="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8 space-y-6">
-          {/* Toast / Feedback alerts */}
-          {actionSuccess && (
-            <div className="p-3.5 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs font-semibold flex items-center justify-between shadow-xs">
-              <div className="flex items-center gap-2">
-                <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-                <span>{actionSuccess}</span>
-              </div>
-              <button onClick={() => setActionSuccess(null)} className="p-1 hover:bg-emerald-100 rounded-lg">
-                <X className="w-3.5 h-3.5 text-emerald-700" />
-              </button>
-            </div>
-          )}
-
-          {actionError && (
-            <div className="p-3.5 rounded-2xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-semibold flex items-center justify-between shadow-xs">
-              <div className="flex items-center gap-2">
-                <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
-                <span>{actionError}</span>
-              </div>
-              <button onClick={() => setActionError(null)} className="p-1 hover:bg-rose-100 rounded-lg">
-                <X className="w-3.5 h-3.5 text-rose-700" />
-              </button>
-            </div>
-          )}
-
+        <main className="flex-1 overflow-y-auto px-5 py-6 sm:px-8 sm:py-7">
+          <div className="max-w-[1440px] mx-auto space-y-6">
           {/* ══════════════════════════════════════════════════════════
-              VIEW 1: EMS DASHBOARD (Expenditure & Core Metrics - SRS 4.1)
+              VIEW 1: EMS DASHBOARD (Editorial Executive Overview)
              ══════════════════════════════════════════════════════════ */}
           {activeView === 'dashboard' && (
             <div className="space-y-6">
-              {/* 4 Core SRS Metric Cards */}
-              <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-                <div className="fintech-kpi p-5 rounded-2xl flex items-center justify-between">
-                  <div className="space-y-1">
-                    <p className="text-[10px] font-bold uppercase tracking-wider text-zinc-400">
-                      Total Cost (This Month)
-                    </p>
-                    <h3 className="text-2xl sm:text-3xl font-extrabold text-emerald-700 tracking-tight">
+              {/* 4 Sculpted KPI Cards */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                <div className="fintech-kpi p-6 flex flex-col justify-between gap-4">
+                  <div className="flex items-start justify-between gap-3">
+                    <span className="text-[11px] font-semibold uppercase tracking-[0.07em] text-zinc-400">
+                      Monthly Spend
+                    </span>
+                    <div className="w-9 h-9 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center shrink-0">
+                      <DollarSign className="w-4 h-4" />
+                    </div>
+                  </div>
+                  <div>
+                    <h3 className="text-[28px] font-bold text-zinc-950 tracking-[-0.03em] leading-none tabular-nums">
                       {formatGHS(stats?.month.totalCost ?? 0)}
                     </h3>
-                    <p className="text-[11px] text-zinc-500 font-medium">Postage Imprest Incurred</p>
-                  </div>
-                  <div className="w-11 h-11 rounded-xl bg-emerald-50 text-emerald-700 ring-1 ring-emerald-600/15 flex items-center justify-center shrink-0">
-                    <DollarSign className="w-5 h-5" />
+                    <p className="text-[11.5px] text-zinc-500 font-medium mt-2">
+                      Postage imprest incurred
+                    </p>
                   </div>
                 </div>
 
-                <div className="fintech-kpi p-5 rounded-2xl flex items-center justify-between">
-                  <div className="space-y-1">
-                    <p className="text-[10px] font-bold uppercase tracking-wider text-zinc-400">
-                      Total Letters (This Month)
-                    </p>
-                    <h3 className="text-2xl sm:text-3xl font-extrabold text-zinc-950 tracking-tight">
+                <div className="fintech-kpi p-6 flex flex-col justify-between gap-4">
+                  <div className="flex items-start justify-between gap-3">
+                    <span className="text-[11px] font-semibold uppercase tracking-[0.07em] text-zinc-400">
+                      Letters Dispatched
+                    </span>
+                    <div className="w-9 h-9 rounded-xl bg-zinc-100 text-zinc-800 flex items-center justify-center shrink-0">
+                      <Send className="w-4 h-4" />
+                    </div>
+                  </div>
+                  <div>
+                    <h3 className="text-[28px] font-bold text-zinc-950 tracking-[-0.03em] leading-none tabular-nums">
                       {stats?.month.totalLetters ?? 0}
                     </h3>
-                    <p className="text-[11px] text-emerald-700 font-medium">Official Correspondence</p>
-                  </div>
-                  <div className="w-11 h-11 rounded-xl bg-emerald-50 text-emerald-700 ring-1 ring-emerald-600/15 flex items-center justify-center shrink-0">
-                    <Send className="w-5 h-5" />
+                    <p className="text-[11.5px] text-emerald-700 font-medium mt-2">
+                      Official correspondence this month
+                    </p>
                   </div>
                 </div>
 
-                <div className="fintech-kpi p-5 rounded-2xl flex items-center justify-between">
-                  <div className="space-y-1">
-                    <p className="text-[10px] font-bold uppercase tracking-wider text-zinc-400">
-                      Total Cost (This Year)
-                    </p>
-                    <h3 className="text-2xl sm:text-3xl font-extrabold text-teal-800 tracking-tight">
+                <div className="fintech-kpi p-6 flex flex-col justify-between gap-4">
+                  <div className="flex items-start justify-between gap-3">
+                    <span className="text-[11px] font-semibold uppercase tracking-[0.07em] text-zinc-400">
+                      Year-to-Date Spend
+                    </span>
+                    <div className="w-9 h-9 rounded-xl bg-zinc-100 text-zinc-800 flex items-center justify-center shrink-0">
+                      <TrendingUp className="w-4 h-4" />
+                    </div>
+                  </div>
+                  <div>
+                    <h3 className="text-[28px] font-bold text-zinc-950 tracking-[-0.03em] leading-none tabular-nums">
                       {formatGHS(stats?.year.totalCost ?? 0)}
                     </h3>
-                    <p className="text-[11px] text-zinc-500 font-medium">{stats?.year.totalLetters ?? 0} Dispatches YTD</p>
-                  </div>
-                  <div className="w-11 h-11 rounded-xl bg-teal-50 text-teal-700 ring-1 ring-teal-600/15 flex items-center justify-center shrink-0">
-                    <TrendingUp className="w-5 h-5" />
+                    <p className="text-[11.5px] text-zinc-500 font-medium mt-2 tabular-nums">
+                      {stats?.year.totalLetters ?? 0} dispatches recorded YTD
+                    </p>
                   </div>
                 </div>
 
-                <div className="fintech-kpi p-5 rounded-2xl flex items-center justify-between">
-                  <div className="space-y-1">
-                    <p className="text-[10px] font-bold uppercase tracking-wider text-zinc-400">
-                      Avg Cost Per Letter
-                    </p>
-                    <h3 className="text-2xl sm:text-3xl font-extrabold text-zinc-950 tracking-tight">
+                <div className="fintech-kpi p-6 flex flex-col justify-between gap-4">
+                  <div className="flex items-start justify-between gap-3">
+                    <span className="text-[11px] font-semibold uppercase tracking-[0.07em] text-zinc-400">
+                      Avg Cost / Letter
+                    </span>
+                    <div className="w-9 h-9 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center shrink-0">
+                      <BadgeCheck className="w-4 h-4" />
+                    </div>
+                  </div>
+                  <div>
+                    <h3 className="text-[28px] font-bold text-zinc-950 tracking-[-0.03em] leading-none tabular-nums">
                       GHS {stats?.month.avgCostPerLetter ?? '0.00'}
                     </h3>
-                    <p className="text-[11px] text-emerald-700 font-medium">Tariff Efficiency Metric</p>
-                  </div>
-                  <div className="w-11 h-11 rounded-xl bg-zinc-50 text-zinc-700 ring-1 ring-zinc-200/80 flex items-center justify-center shrink-0">
-                    <BadgeCheck className="w-5 h-5 text-emerald-600" />
+                    <p className="text-[11.5px] text-zinc-500 font-medium mt-2">
+                      Current tariff efficiency
+                    </p>
                   </div>
                 </div>
               </div>
 
-              {/* Station Postal Imprest Liquidity Gauge (Strictly Light Mode) */}
-              <div className="p-6 bg-white fintech-card rounded-2xl space-y-4">
-                <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-                  <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 rounded-xl bg-emerald-100 border border-emerald-300 flex items-center justify-center text-emerald-800 shrink-0">
-                      <DollarSign className="w-5 h-5 text-emerald-700" />
+              {/* Imprest Liquidity Architectural Card */}
+              <div className="p-6 bg-white fintech-card space-y-5">
+                <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+                  <div className="flex items-center gap-3.5">
+                    <div className="w-11 h-11 rounded-2xl bg-zinc-950 text-white flex items-center justify-center shrink-0 shadow-[0_8px_18px_-8px_rgba(9,9,11,0.5)]">
+                      <DollarSign className="w-5 h-5" />
                     </div>
                     <div>
-                      <div className="flex items-center gap-2">
-                        <h3 className="text-sm font-extrabold uppercase tracking-wider text-zinc-950">
-                          Station Postage Imprest Liquidity (PFMA Act 921 § 25)
+                      <div className="flex flex-wrap items-center gap-2">
+                        <h3 className="text-[15px] font-bold text-zinc-950 tracking-[-0.015em]">
+                          Station Postage Imprest Liquidity
                         </h3>
-                        <span className="px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-emerald-100 text-emerald-800 border border-emerald-200">
-                          Active &bull; Reconciled
+                        <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10.5px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200/70">
+                          <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                          Reconciled
+                        </span>
+                        <span className="px-2 py-0.5 rounded-full text-[10px] font-medium bg-zinc-100 text-zinc-500">
+                          PFMA Act 921
                         </span>
                       </div>
                       <p className="text-xs text-zinc-500 mt-0.5">
-                        Monthly postal operating advance for official courier tariffs &bull; DVLA Station Imprest Fund
+                        Monthly operating advance for official courier tariffs across DVLA stations
                       </p>
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-4 text-xs font-mono self-start sm:self-auto">
-                    <div className="bg-zinc-50/70 px-3 py-2 rounded-xl border border-zinc-200/80">
-                      <span className="text-[10px] text-zinc-500 block uppercase font-sans font-bold">Monthly Advance</span>
-                      <span className="font-bold text-zinc-950 text-sm">GHS 500.00</span>
+                  <div className="grid grid-cols-3 divide-x divide-zinc-200/80 bg-zinc-50/90 border border-zinc-200/70 rounded-2xl overflow-hidden shrink-0">
+                    <div className="px-4 py-2.5">
+                      <span className="text-[10px] text-zinc-400 block uppercase font-semibold tracking-wider">Advance</span>
+                      <span className="font-bold text-zinc-950 text-sm tabular-nums">{formatGHS(cmsSettings.monthlyImprest)}</span>
                     </div>
-                    <div className="bg-emerald-50 px-3 py-2 rounded-xl border border-emerald-200">
-                      <span className="text-[10px] text-emerald-800 block uppercase font-sans font-bold">Tariffs Dispatched</span>
-                      <span className="font-bold text-emerald-700 text-sm">{formatGHS(stats?.month.totalCost ?? 110)}</span>
+                    <div className="px-4 py-2.5">
+                      <span className="text-[10px] text-zinc-400 block uppercase font-semibold tracking-wider">Dispatched</span>
+                      <span className="font-bold text-emerald-700 text-sm tabular-nums">{formatGHS(stats?.month.totalCost ?? 0)}</span>
                     </div>
-                    <div className="bg-amber-50 px-3 py-2 rounded-xl border border-amber-200">
-                      <span className="text-[10px] text-amber-800 block uppercase font-sans font-bold">Liquid Balance</span>
-                      <span className="font-bold text-amber-700 text-sm">
-                        {formatGHS(Math.max(0, 500 - Number(stats?.month.totalCost ?? 110)))}
+                    <div className="px-4 py-2.5">
+                      <span className="text-[10px] text-zinc-400 block uppercase font-semibold tracking-wider">Balance</span>
+                      <span className="font-bold text-zinc-950 text-sm tabular-nums">
+                        {formatGHS(Math.max(0, cmsSettings.monthlyImprest - Number(stats?.month.totalCost ?? 0)))}
                       </span>
                     </div>
                   </div>
                 </div>
 
-                {/* Light Mode Progress Bar */}
-                <div className="space-y-1.5 pt-1">
-                  <div className="flex justify-between text-xs text-zinc-600 font-semibold">
-                    <span>Imprest Utilization: {Math.min(100, Math.round((Number(stats?.month.totalCost ?? 110) / 500) * 100))}%</span>
-                    <span>Remaining Reserve: {Math.max(0, Math.round(100 - (Number(stats?.month.totalCost ?? 110) / 500) * 100))}%</span>
+                {/* Sleek Thin Utilization Bar */}
+                <div className="space-y-2">
+                  <div className="flex justify-between text-[11.5px] font-medium text-zinc-500 tabular-nums">
+                    <span>
+                      Utilization <strong className="text-zinc-950 ml-1">{Math.min(100, Math.round((Number(stats?.month.totalCost ?? 0) / cmsSettings.monthlyImprest) * 100))}%</strong>
+                    </span>
+                    <span>
+                      Reserve <strong className="text-zinc-950 ml-1">{Math.max(0, Math.round(100 - (Number(stats?.month.totalCost ?? 0) / cmsSettings.monthlyImprest) * 100))}%</strong>
+                    </span>
                   </div>
-                  <div className="h-2.5 w-full bg-zinc-100 rounded-full overflow-hidden border border-zinc-200/80">
+                  <div className="h-2 w-full bg-zinc-100 rounded-full overflow-hidden">
                     <div
-                      className="h-full bg-gradient-to-r from-emerald-500 to-teal-500 rounded-full transition-all duration-500"
+                      className="h-full bg-zinc-950 rounded-full transition-all duration-500"
                       style={{
-                        width: `${Math.min(100, Math.round((Number(stats?.month.totalCost ?? 110) / 500) * 100))}%`
+                        width: `${Math.min(100, Math.round((Number(stats?.month.totalCost ?? 0) / cmsSettings.monthlyImprest) * 100))}%`
                       }}
                     />
                   </div>
                 </div>
               </div>
 
-              {/* SRS Alerts & Submission Matrix Split */}
+              {/* Matrix & Operational Alerts Split */}
               <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-                {/* 7-Day Inactivity & Action Alerts */}
-                <div className="p-6 bg-white fintech-card rounded-2xl space-y-4">
-                  <div className="flex items-center justify-between">
-                    <h3 className="text-sm font-extrabold text-zinc-950 flex items-center gap-2">
-                      <AlertTriangle className="w-4 h-4 text-amber-600" />
-                      <span>SRS Compliance Alerts</span>
-                    </h3>
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-400">Section 4.1</span>
-                  </div>
-
-                  <div className="space-y-3 text-xs">
-                    {/* Monthly Return Deadline Notice */}
-                    <div className="p-3.5 rounded-xl bg-blue-50 border border-blue-200 text-blue-900 space-y-1">
-                      <div className="flex items-center gap-1.5 font-bold">
-                        <Calendar className="w-4 h-4 text-blue-700" />
-                        <span>Monthly Return Deadline: 5th of Month</span>
-                      </div>
-                      <p className="text-[11px] text-blue-700 leading-snug">
-                        All verified entries auto-compile into the monthly return. Submissions auto-lock on the 5th.
-                      </p>
-                    </div>
-
-                    {/* Pending Verification Notice */}
-                    {(stats?.month.pendingCount ?? 0) > 0 && (
-                      <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 space-y-1">
-                        <div className="flex items-center justify-between font-bold">
-                          <span className="flex items-center gap-1.5">
-                            <Clock className="w-4 h-4 text-amber-700" />
-                            <span>Pending Manager Verification</span>
-                          </span>
-                          <span className="px-2 py-0.5 rounded-full bg-amber-200 text-amber-900 font-extrabold text-[10px]">
-                            {stats?.month.pendingCount}
-                          </span>
-                        </div>
-                        <p className="text-[11px] text-amber-800 leading-snug">
-                          {stats?.month.pendingCount} dispatches require Station Manager voucher review.
-                        </p>
-                      </div>
-                    )}
-
-                    {/* Inactive Stations (7-day rule) */}
+                {/* National Office Submission Matrix */}
+                <div className="lg:col-span-2 p-6 bg-white fintech-card space-y-5">
+                  <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
                     <div>
-                      <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-500 block mb-2">
-                        7-Day Inactivity Alerts ({stats?.inactiveStations?.length ?? 0} Offices)
-                      </span>
-                      {stats?.inactiveStations && stats.inactiveStations.length > 0 ? (
-                        <div className="space-y-2 max-h-48 overflow-y-auto pr-1">
-                          {stats.inactiveStations.slice(0, 4).map((st) => (
-                            <div
-                              key={st.stationId}
-                              className="p-2.5 rounded-xl border border-rose-200 bg-rose-50/60 flex items-center justify-between"
-                            >
-                              <div>
-                                <span className="font-bold text-zinc-950 block">{st.stationName}</span>
-                                <span className="text-[10px] text-zinc-500">{st.regionName}</span>
-                              </div>
-                              <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-rose-200 text-rose-800">
-                                0 in 7+ Days
-                              </span>
-                            </div>
-                          ))}
-                        </div>
-                      ) : (
-                        <p className="text-xs text-emerald-700 font-semibold bg-emerald-50 p-3 rounded-xl border border-emerald-200">
-                          ✓ All stations have logged correspondence in the last 7 days.
-                        </p>
-                      )}
-                    </div>
-                  </div>
-                </div>
-
-                {/* National Office Submission Matrix (SRS 4.1) */}
-                <div className="lg:col-span-2 p-6 bg-white fintech-card rounded-2xl space-y-4">
-                  <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
-                    <div>
-                      <h3 className="text-sm font-extrabold text-zinc-950 flex items-center gap-2">
-                        <Building2 className="w-4 h-4 text-emerald-600" />
-                        <span>National Office Submission Matrix</span>
+                      <h3 className="text-[15px] font-bold text-zinc-950 tracking-[-0.015em]">
+                        National Office Submission Matrix
                       </h3>
-                      <p className="text-xs text-zinc-500">
-                        Monthly reconciliation status across national DVLA stations
+                      <p className="text-xs text-zinc-500 mt-0.5">
+                        Monthly reconciliation status across DVLA stations
                       </p>
                     </div>
 
-                    <div className="flex items-center gap-3 text-[11px] font-bold">
-                      <span className="flex items-center gap-1.5 text-emerald-700">
-                        <span className="w-2.5 h-2.5 rounded-full bg-emerald-500" />
+                    <div className="flex items-center gap-3 text-[11px] font-medium text-zinc-600">
+                      <span className="flex items-center gap-1.5">
+                        <span className="w-2 h-2 rounded-full bg-emerald-500" />
                         <span>Submitted</span>
                       </span>
-                      <span className="flex items-center gap-1.5 text-amber-700">
-                        <span className="w-2.5 h-2.5 rounded-full bg-amber-500" />
+                      <span className="flex items-center gap-1.5">
+                        <span className="w-2 h-2 rounded-full bg-amber-500" />
                         <span>Pending</span>
                       </span>
-                      <span className="flex items-center gap-1.5 text-rose-700">
-                        <span className="w-2.5 h-2.5 rounded-full bg-rose-500" />
-                        <span>Not Submitted</span>
+                      <span className="flex items-center gap-1.5">
+                        <span className="w-2 h-2 rounded-full bg-rose-500" />
+                        <span>Missing</span>
                       </span>
                     </div>
                   </div>
 
-                  <div className="overflow-x-auto">
+                  <div className="overflow-x-auto -mx-2 px-2">
                     <table className="w-full text-left text-xs border-collapse">
                       <thead>
-                        <tr className="border-b border-zinc-200/80 bg-zinc-50/80 text-zinc-400 font-semibold uppercase text-[10px] tracking-wider">
-                          <th className="py-2.5 px-3">Office Name</th>
-                          <th className="py-2.5 px-3">Region</th>
-                          <th className="py-2.5 px-3 text-right">Letters</th>
-                          <th className="py-2.5 px-3 text-right">Postage Spend</th>
-                          <th className="py-2.5 px-3 text-center">Status Matrix</th>
+                        <tr className="border-b border-zinc-100 text-zinc-400 font-semibold uppercase text-[10.5px] tracking-[0.06em]">
+                          <th className="py-3 px-3">Office</th>
+                          <th className="py-3 px-3">Region</th>
+                          <th className="py-3 px-3 text-right">Letters</th>
+                          <th className="py-3 px-3 text-right">Postage Spend</th>
+                          <th className="py-3 px-3 text-center">Status</th>
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-zinc-100 text-zinc-800">
+                      <tbody className="divide-y divide-zinc-100/90 text-zinc-800">
                         {offices.slice(0, 6).map((o) => (
-                          <tr key={o.id} className="hover:bg-zinc-50/80 transition">
-                            <td className="py-2.5 px-3 font-semibold text-zinc-950">{o.name}</td>
-                            <td className="py-2.5 px-3 text-zinc-500">{o.regionName}</td>
-                            <td className="py-2.5 px-3 text-right font-mono font-bold text-zinc-800">{o.lettersThisMonth}</td>
-                            <td className="py-2.5 px-3 text-right font-mono font-bold text-emerald-700">{formatGHS(o.costThisMonth)}</td>
-                            <td className="py-2.5 px-3 text-center">
+                          <tr key={o.id} className="hover:bg-zinc-50/70 transition-colors">
+                            <td className="py-3.5 px-3 font-semibold text-zinc-950">{o.name}</td>
+                            <td className="py-3.5 px-3 text-zinc-500">{o.regionName}</td>
+                            <td className="py-3.5 px-3 text-right font-semibold text-zinc-800 tabular-nums">{o.lettersThisMonth}</td>
+                            <td className="py-3.5 px-3 text-right font-semibold text-zinc-950 tabular-nums">{formatGHS(o.costThisMonth)}</td>
+                            <td className="py-3.5 px-3 text-center">
                               <span
-                                className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider ${
+                                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10.5px] font-semibold ${
                                   o.compliance === 'Green'
-                                    ? 'bg-emerald-100 text-emerald-800 border border-emerald-200'
+                                    ? 'bg-emerald-50 text-emerald-700'
                                     : o.compliance === 'Yellow'
-                                    ? 'bg-amber-100 text-amber-800 border border-amber-200'
-                                    : 'bg-rose-100 text-rose-800 border border-rose-200'
+                                    ? 'bg-amber-50 text-amber-700'
+                                    : 'bg-rose-50 text-rose-700'
                                 }`}
                               >
+                                <span
+                                  className={`w-1.5 h-1.5 rounded-full ${
+                                    o.compliance === 'Green'
+                                      ? 'bg-emerald-500'
+                                      : o.compliance === 'Yellow'
+                                      ? 'bg-amber-500'
+                                      : 'bg-rose-500'
+                                  }`}
+                                />
                                 {o.compliance === 'Green' ? 'Submitted' : o.compliance === 'Yellow' ? 'Pending' : 'Not Submitted'}
                               </span>
                             </td>
@@ -952,77 +956,172 @@ export default function EmsPage() {
                     </table>
                   </div>
 
-                  <div className="pt-2 flex justify-end">
+                  <div className="pt-1 flex justify-end">
                     <button
+                      type="button"
                       onClick={() => setActiveView('compliance')}
-                      className="text-xs font-bold text-emerald-700 hover:text-emerald-800 hover:underline flex items-center gap-1"
+                      className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-semibold text-zinc-700 hover:text-zinc-950 bg-zinc-100/80 hover:bg-zinc-200/70 transition cursor-pointer"
                     >
-                      <span>View Full National Matrix & Compliance Directory</span>
+                      <span>Open CMS Directory</span>
                       <ArrowRight className="w-3.5 h-3.5" />
                     </button>
                   </div>
                 </div>
-              </div>
 
-              {/* Purpose Breakdown & Top 10 Spending Offices */}
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                {/* Cost by Purpose */}
-                <div className="p-6 bg-white fintech-card rounded-2xl space-y-4">
+                {/* Operational Alerts Rail */}
+                <div className="p-6 bg-white fintech-card space-y-4">
                   <div className="flex items-center justify-between">
-                    <h3 className="text-sm font-extrabold text-zinc-950 flex items-center gap-2">
-                      <DollarSign className="w-4 h-4 text-emerald-600" />
-                      <span>Cost Breakdown by Purpose</span>
+                    <h3 className="text-[15px] font-bold text-zinc-950 tracking-[-0.015em]">
+                      Operational Alerts
                     </h3>
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-400">SRS Section 4.1</span>
+                    <span className="w-2 h-2 rounded-full bg-emerald-500" />
                   </div>
 
-                  <div className="space-y-2.5">
-                    {stats?.purposeBreakdown?.map((item) => (
-                      <div
-                        key={item.purpose}
-                        className="p-3 rounded-xl border border-zinc-100 bg-zinc-50/60 flex items-center justify-between text-xs"
-                      >
-                        <div className="flex items-center gap-2.5">
-                          <span className="w-2.5 h-2.5 rounded-full bg-emerald-600" />
-                          <div>
-                            <span className="font-bold text-zinc-950 block">{item.purpose}</span>
-                            <span className="text-[10px] text-zinc-500">{item.count} dispatches</span>
-                          </div>
-                        </div>
-                        <span className="font-mono font-bold text-emerald-700 text-sm">{formatGHS(item.totalCost)}</span>
+                  <div className="space-y-3 text-xs">
+                    {/* Monthly Return Deadline Notice */}
+                    <div className="p-4 rounded-2xl bg-zinc-50/90 border border-zinc-200/70 space-y-1">
+                      <div className="flex items-center gap-2 font-semibold text-zinc-950">
+                        <Calendar className="w-3.5 h-3.5 text-zinc-600" />
+                        <span>Monthly Return Cutoff: 5th</span>
                       </div>
-                    ))}
+                      <p className="text-[11.5px] text-zinc-500 leading-relaxed">
+                        Verified dispatches auto-compile into the monthly return and lock on the 5th.
+                      </p>
+                    </div>
+
+                    {/* Pending Verification Notice */}
+                    {(stats?.month.pendingCount ?? 0) > 0 && (
+                      <div className="p-4 rounded-2xl bg-amber-50/70 border border-amber-200/70 space-y-1">
+                        <div className="flex items-center justify-between font-semibold text-amber-950">
+                          <span className="flex items-center gap-2">
+                            <Clock className="w-3.5 h-3.5 text-amber-600" />
+                            <span>Pending Verification</span>
+                          </span>
+                          <span className="px-2 py-0.5 rounded-full bg-amber-200/80 text-amber-950 font-bold text-[10px] tabular-nums">
+                            {stats?.month.pendingCount}
+                          </span>
+                        </div>
+                        <p className="text-[11.5px] text-amber-800/90 leading-relaxed">
+                          {stats?.month.pendingCount} dispatches awaiting Station Manager voucher approval.
+                        </p>
+                      </div>
+                    )}
+
+                    {/* Inactive Stations (7-day rule) */}
+                    <div className="pt-1">
+                      <div className="flex items-center justify-between mb-2.5">
+                        <span className="text-[10.5px] font-semibold uppercase tracking-[0.06em] text-zinc-400">
+                          7-Day Inactivity Watch
+                        </span>
+                        <span className="text-[11px] font-semibold text-zinc-500 tabular-nums">
+                          {stats?.inactiveStations?.length ?? 0} offices
+                        </span>
+                      </div>
+                      {stats?.inactiveStations && stats.inactiveStations.length > 0 ? (
+                        <div className="space-y-2 max-h-48 overflow-y-auto pr-1">
+                          {stats.inactiveStations.slice(0, 4).map((st) => (
+                            <div
+                              key={st.stationId}
+                              className="p-3 rounded-xl border border-zinc-200/70 bg-white flex items-center justify-between gap-2"
+                            >
+                              <div className="min-w-0">
+                                <span className="font-semibold text-zinc-950 block truncate">{st.stationName}</span>
+                                <span className="text-[10.5px] text-zinc-400 block truncate">{st.regionName}</span>
+                              </div>
+                              <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-rose-50 text-rose-700 shrink-0">
+                                7+ Days
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                      ) : (
+                        <div className="p-3.5 rounded-xl bg-emerald-50/70 border border-emerald-200/60 text-xs text-emerald-800 font-medium">
+                          All stations active within the last 7 days.
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* Expenditure Analytics Split */}
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                {/* Cost by Purpose with Proportional Share Bars */}
+                <div className="p-6 bg-white fintech-card space-y-5">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <h3 className="text-[15px] font-bold text-zinc-950 tracking-[-0.015em]">
+                        Expenditure by Purpose
+                      </h3>
+                      <p className="text-xs text-zinc-500 mt-0.5">Distribution across official correspondence types</p>
+                    </div>
+                  </div>
+
+                  <div className="space-y-3.5">
+                    {(() => {
+                      const items = stats?.purposeBreakdown || [];
+                      const totalPurposeSpend = items.reduce((sum, i) => sum + Number(i.totalCost || 0), 0) || 1;
+                      return items.map((item) => {
+                        const pct = Math.min(100, Math.round((Number(item.totalCost || 0) / totalPurposeSpend) * 100));
+                        return (
+                          <div key={item.purpose} className="space-y-1.5">
+                            <div className="flex items-center justify-between text-xs gap-2">
+                              <div className="min-w-0">
+                                <span className="font-semibold text-zinc-950 truncate block">{item.purpose}</span>
+                                <span className="text-[11px] text-zinc-400">{item.count} dispatches &bull; {pct}%</span>
+                              </div>
+                              <span className="font-semibold text-zinc-950 text-sm tabular-nums shrink-0">
+                                {formatGHS(item.totalCost)}
+                              </span>
+                            </div>
+                            <div className="h-1.5 w-full bg-zinc-100 rounded-full overflow-hidden">
+                              <div
+                                className="h-full bg-emerald-600 rounded-full transition-all duration-500"
+                                style={{ width: `${Math.max(4, pct)}%` }}
+                              />
+                            </div>
+                          </div>
+                        );
+                      });
+                    })()}
                   </div>
                 </div>
 
-                {/* Top 10 Spending Offices */}
-                <div className="p-6 bg-white fintech-card rounded-2xl space-y-4">
+                {/* Top Spending Offices Leaderboard */}
+                <div className="p-6 bg-white fintech-card space-y-5">
                   <div className="flex items-center justify-between">
-                    <h3 className="text-sm font-extrabold text-zinc-950 flex items-center gap-2">
-                      <TrendingUp className="w-4 h-4 text-emerald-600" />
-                      <span>Top 10 Spending Offices</span>
-                    </h3>
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-400">SRS Section 4.1</span>
+                    <div>
+                      <h3 className="text-[15px] font-bold text-zinc-950 tracking-[-0.015em]">
+                        Top Spending Offices
+                      </h3>
+                      <p className="text-xs text-zinc-500 mt-0.5">Highest postal outlay by DVLA station</p>
+                    </div>
                   </div>
 
-                  <div className="space-y-2">
+                  <div className="space-y-2.5">
                     {stats?.topOffices?.map((office, idx) => (
                       <div
                         key={office.stationId}
-                        className="p-2.5 rounded-xl border border-zinc-100 bg-zinc-50/60 flex items-center justify-between text-xs"
+                        className="px-3.5 py-3 rounded-2xl border border-zinc-100 hover:border-zinc-200/90 bg-zinc-50/50 hover:bg-white flex items-center justify-between text-xs transition-colors"
                       >
-                        <div className="flex items-center gap-2.5">
-                          <span className="w-6 h-6 rounded-lg bg-emerald-100 text-emerald-800 font-extrabold text-xs flex items-center justify-center">
-                            #{idx + 1}
+                        <div className="flex items-center gap-3 min-w-0">
+                          <span
+                            className={`w-7 h-7 rounded-full font-bold text-[11px] flex items-center justify-center shrink-0 tabular-nums ${
+                              idx === 0
+                                ? 'bg-zinc-950 text-white'
+                                : 'bg-zinc-200/70 text-zinc-700'
+                            }`}
+                          >
+                            {String(idx + 1).padStart(2, '0')}
                           </span>
-                          <div>
-                            <span className="font-bold text-zinc-950 block">{office.stationName}</span>
-                            <span className="text-[10px] text-zinc-500">{office.regionName}</span>
+                          <div className="min-w-0">
+                            <span className="font-semibold text-zinc-950 block truncate">{office.stationName}</span>
+                            <span className="text-[11px] text-zinc-400 block truncate">{office.regionName}</span>
                           </div>
                         </div>
-                        <div className="text-right">
-                          <span className="font-mono font-bold text-emerald-700 block">{formatGHS(office.totalCost)}</span>
-                          <span className="text-[10px] text-zinc-400">{office.letterCount} letters</span>
+                        <div className="text-right shrink-0 ml-3">
+                          <span className="font-semibold text-zinc-950 block tabular-nums">{formatGHS(office.totalCost)}</span>
+                          <span className="text-[10.5px] text-zinc-400 tabular-nums">{office.letterCount} letters</span>
                         </div>
                       </div>
                     ))}
@@ -1033,52 +1132,54 @@ export default function EmsPage() {
           )}
 
           {/* ══════════════════════════════════════════════════════════
-              VIEW 2: DISPATCH REGISTER (Log, Vouchers & Verify - SRS 4.2)
+              VIEW 2: DISPATCH REGISTER
              ══════════════════════════════════════════════════════════ */}
           {activeView === 'registry' && (
-            <div className="space-y-4">
-              {/* Header & Controls */}
-              <div className="p-4 bg-white fintech-card rounded-2xl flex flex-col md:flex-row items-center justify-between gap-3">
+            <div className="space-y-5">
+              {/* Sleek Filter Bar */}
+              <div className="p-4 bg-white fintech-card flex flex-col md:flex-row items-center justify-between gap-3">
                 <div className="relative w-full md:w-80">
-                  <Search className="absolute left-3 top-2.5 w-4 h-4 text-zinc-400" />
+                  <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-zinc-400" />
                   <input
                     type="text"
                     value={search}
                     onChange={(e) => setSearch(e.target.value)}
                     onKeyDown={(e) => e.key === 'Enter' && fetchDispatches()}
                     placeholder="Search recipient, tracking, or ref..."
-                    className="w-full bg-zinc-50/70 border border-zinc-200 rounded-xl pl-9 pr-3 py-2 text-xs font-semibold text-zinc-950 focus:bg-white outline-none"
+                    className="w-full bg-zinc-50/90 border border-zinc-200/80 rounded-full pl-10 pr-4 py-2 text-xs font-medium text-zinc-950 focus:bg-white focus:border-zinc-900 outline-none transition"
                   />
                 </div>
 
-                <div className="flex flex-wrap items-center gap-2 w-full md:w-auto">
-                  <select
-                    value={statusFilter}
-                    onChange={(e) => setStatusFilter(e.target.value)}
-                    className="bg-zinc-50/70 border border-zinc-200 rounded-xl px-3 py-2 text-xs font-semibold text-zinc-700"
-                  >
-                    <option value="ALL">All Statuses</option>
-                    <option value="Pending">Pending Verification</option>
-                    <option value="Verified">Verified</option>
-                    <option value="Rejected">Rejected</option>
-                  </select>
+                <div className="flex flex-wrap items-center gap-2.5 w-full md:w-auto">
+                  <Select value={statusFilter} onValueChange={setStatusFilter}>
+                    <SelectTrigger className="w-[180px] h-9 text-xs font-medium rounded-full">
+                      <SelectValue placeholder="All Statuses" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="ALL">All Statuses</SelectItem>
+                      <SelectItem value="Pending">Pending Verification</SelectItem>
+                      <SelectItem value="Verified">Verified</SelectItem>
+                      <SelectItem value="Rejected">Rejected</SelectItem>
+                    </SelectContent>
+                  </Select>
 
-                  <select
-                    value={purposeFilter}
-                    onChange={(e) => setPurposeFilter(e.target.value)}
-                    className="bg-zinc-50/70 border border-zinc-200 rounded-xl px-3 py-2 text-xs font-semibold text-zinc-700"
-                  >
-                    <option value="ALL">All Purposes</option>
-                    {EMS_PURPOSES.map((p) => (
-                      <option key={p} value={p}>
-                        {p}
-                      </option>
-                    ))}
-                  </select>
+                  <Select value={purposeFilter} onValueChange={setPurposeFilter}>
+                    <SelectTrigger className="w-[205px] h-9 text-xs font-medium rounded-full">
+                      <SelectValue placeholder="All Purposes" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="ALL">All Purposes</SelectItem>
+                      {cmsPurposes.map((p) => (
+                        <SelectItem key={p} value={p}>
+                          {p}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
 
                   <button
                     onClick={fetchDispatches}
-                    className="p-2 bg-zinc-100 hover:bg-zinc-200 text-zinc-600 rounded-xl transition"
+                    className="w-9 h-9 rounded-full border border-zinc-200/80 bg-white hover:bg-zinc-50 text-zinc-500 hover:text-zinc-950 flex items-center justify-center transition cursor-pointer"
                     title="Refresh Logbook"
                   >
                     <RefreshCw className="w-4 h-4" />
@@ -1086,63 +1187,62 @@ export default function EmsPage() {
 
                   <button
                     onClick={() => setCreateModalOpen(true)}
-                    className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-xs flex items-center gap-1.5 transition"
+                    className="px-4 py-2 rounded-full bg-zinc-950 hover:bg-emerald-700 text-white font-semibold text-xs shadow-[0_8px_20px_-8px_rgba(9,9,11,0.45)] flex items-center gap-1.5 transition cursor-pointer"
                   >
                     <PlusCircle className="w-4 h-4 text-white" />
-                    <span>Log New Dispatch</span>
+                    <span>Log Dispatch</span>
                   </button>
                 </div>
               </div>
 
               {/* Official Dispatch Register Table */}
-              <div className="bg-white fintech-card rounded-2xl overflow-hidden">
+              <div className="bg-white fintech-card overflow-hidden">
                 <div className="overflow-x-auto">
                   <table className="w-full text-left text-xs border-collapse">
                     <thead>
-                      <tr className="border-b border-zinc-200/80 bg-zinc-50/80 text-zinc-400 font-semibold uppercase text-[10px] tracking-wider">
-                        <th className="py-3 px-3">Date</th>
-                        <th className="py-3 px-3">System Ref / Tracking #</th>
-                        <th className="py-3 px-3">Recipient &amp; Destination</th>
-                        <th className="py-3 px-3">Purpose</th>
-                        <th className="py-3 px-3 text-right">Cost (GHS)</th>
-                        <th className="py-3 px-3 text-center">Voucher Receipt</th>
-                        <th className="py-3 px-3">Station &amp; Officer</th>
-                        <th className="py-3 px-3 text-center">Status</th>
-                        <th className="py-3 px-3 text-right">Actions</th>
+                      <tr className="border-b border-zinc-100 bg-zinc-50/70 text-zinc-400 font-semibold uppercase text-[10.5px] tracking-[0.06em]">
+                        <th className="py-3.5 px-4">Date</th>
+                        <th className="py-3.5 px-4">Tracking &amp; Ref</th>
+                        <th className="py-3.5 px-4">Recipient &amp; Destination</th>
+                        <th className="py-3.5 px-4">Purpose</th>
+                        <th className="py-3.5 px-4 text-right">Cost</th>
+                        <th className="py-3.5 px-4 text-center">Voucher</th>
+                        <th className="py-3.5 px-4">Station</th>
+                        <th className="py-3.5 px-4 text-center">Status</th>
+                        <th className="py-3.5 px-4 text-right">Actions</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-zinc-100 text-zinc-800">
+                    <tbody className="divide-y divide-zinc-100/90 text-zinc-800">
                       {loadingDispatches ? (
                         <tr>
-                          <td colSpan={9} className="py-12 text-center text-zinc-400">
-                            <Loader2 className="w-6 h-6 animate-spin mx-auto text-emerald-600" />
-                            <span className="mt-2 block">Loading dispatch register...</span>
+                          <td colSpan={9} className="py-14 text-center">
+                            <LogoSpinner size="sm" label="Loading dispatch register..." />
                           </td>
                         </tr>
                       ) : dispatches.length === 0 ? (
                         <tr>
-                          <td colSpan={9} className="py-12 text-center text-zinc-400 font-medium">
-                            No dispatch records found. Click &quot;Log New Dispatch&quot; to add one.
+                          <td colSpan={9} className="py-14 text-center text-zinc-400 font-medium">
+                            No dispatch records found. Click &quot;Log Dispatch&quot; to add one.
                           </td>
                         </tr>
                       ) : (
                         dispatches.map((d) => (
-                          <tr key={d.id} className="hover:bg-zinc-50/80 transition">
-                            <td className="py-3 px-3 text-zinc-600 whitespace-nowrap">{formatDispatchDate(d.dispatchDate)}</td>
-                            <td className="py-3 px-3">
-                              <span className="font-mono font-bold text-emerald-700 block">{d.emsTrackingNumber}</span>
-                              <span className="text-[10px] text-zinc-400 font-mono">{d.referenceId || d.referenceNo}</span>
+                          <tr key={d.id} className="hover:bg-zinc-50/70 transition-colors">
+                            <td className="py-3.5 px-4 text-zinc-500 whitespace-nowrap tabular-nums">{formatDispatchDate(d.dispatchDate)}</td>
+                            <td className="py-3.5 px-4">
+                              <span className="font-mono font-semibold text-zinc-950 block">{d.emsTrackingNumber}</span>
+                              <span className="text-[10.5px] text-zinc-400 font-mono">{d.referenceId || d.referenceNo}</span>
                             </td>
-                            <td className="py-3 px-3">
-                              <span className="font-bold text-zinc-950 block">{d.recipientName}</span>
-                              <span className="text-[10px] text-zinc-500">
-                                {d.institution ? `${d.institution} &bull; ` : ''}
+                            <td className="py-3.5 px-4">
+                              <span className="font-semibold text-zinc-950 block">{d.recipientName}</span>
+                              <span className="text-[11px] text-zinc-500">
+                                {d.institution ? `${d.institution} · ` : ''}
                                 {d.destination}
                               </span>
                             </td>
-                            <td className="py-3 px-3 text-zinc-600 text-[11px] font-medium">{d.purpose}</td>
-                            <td className="py-3 px-3 text-right font-mono font-bold text-zinc-950">{formatGHS(d.cost)}</td>
-                            <td className="py-3 px-3 text-center">
+                            <td className="py-3.5 px-4 text-zinc-600 text-[11.5px] font-medium">{d.purpose}</td>
+                            <td className="py-3.5 px-4 text-right font-semibold text-zinc-950 tabular-nums">{formatGHS(d.cost)}</td>
+                            <td className="py-3.5 px-4 text-center">
                               {d.hasReceipt ? (
                                 <button
                                   type="button"
@@ -1150,39 +1250,48 @@ export default function EmsPage() {
                                     setActiveReceiptUrl(`/api/ems/dispatches/${d.id}`);
                                     setReceiptModalOpen(true);
                                   }}
-                                  className="p-1.5 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100 transition inline-flex items-center gap-1 text-[11px] font-bold"
+                                  className="px-2.5 py-1 rounded-full bg-zinc-100 text-zinc-800 hover:bg-zinc-950 hover:text-white transition inline-flex items-center gap-1 text-[11px] font-semibold cursor-pointer"
                                 >
-                                  <FileText className="w-3.5 h-3.5" />
+                                  <FileText className="w-3 h-3" />
                                   <span>View</span>
                                 </button>
                               ) : (
-                                <span className="text-zinc-400 text-[11px]">No file</span>
+                                <span className="text-zinc-400 text-[11px]">—</span>
                               )}
                             </td>
-                            <td className="py-3 px-3">
+                            <td className="py-3.5 px-4">
                               <span className="font-semibold text-zinc-950 block">{d.stationName}</span>
-                              <span className="text-[10px] text-zinc-400">{d.createdByName || 'Officer'}</span>
+                              <span className="text-[10.5px] text-zinc-400">{d.createdByName || 'Officer'}</span>
                             </td>
-                            <td className="py-3 px-3 text-center">
+                            <td className="py-3.5 px-4 text-center">
                               <span
-                                className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider ${
+                                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10.5px] font-semibold ${
                                   d.status === 'Verified'
-                                    ? 'bg-emerald-100 text-emerald-800 border border-emerald-200'
+                                    ? 'bg-emerald-50 text-emerald-700'
                                     : d.status === 'Rejected'
-                                    ? 'bg-rose-100 text-rose-800 border border-rose-200'
-                                    : 'bg-amber-100 text-amber-800 border border-amber-200'
+                                    ? 'bg-rose-50 text-rose-700'
+                                    : 'bg-amber-50 text-amber-700'
                                 }`}
                               >
+                                <span
+                                  className={`w-1.5 h-1.5 rounded-full ${
+                                    d.status === 'Verified'
+                                      ? 'bg-emerald-500'
+                                      : d.status === 'Rejected'
+                                      ? 'bg-rose-500'
+                                      : 'bg-amber-500'
+                                  }`}
+                                />
                                 {d.status}
                               </span>
                             </td>
-                            <td className="py-3 px-3 text-right space-x-1.5 whitespace-nowrap">
+                            <td className="py-3.5 px-4 text-right space-x-1.5 whitespace-nowrap">
                               <button
                                 onClick={() => {
                                   setConsignmentItem(d);
                                   setConsignmentModalOpen(true);
                                 }}
-                                className="px-2.5 py-1 rounded-lg text-xs font-bold bg-zinc-100 hover:bg-zinc-200 text-zinc-700 border border-zinc-200/80 transition"
+                                className="px-3 py-1 rounded-full text-[11px] font-semibold bg-white hover:bg-zinc-100 text-zinc-700 border border-zinc-200/90 transition cursor-pointer"
                                 title="Print Official Consignment Note"
                               >
                                 Slip
@@ -1193,7 +1302,7 @@ export default function EmsPage() {
                                     setSelectedDispatch(d);
                                     setVerifyModalOpen(true);
                                   }}
-                                  className="px-2.5 py-1 rounded-lg text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs"
+                                  className="px-3 py-1 rounded-full text-[11px] font-semibold bg-zinc-950 hover:bg-emerald-700 text-white transition cursor-pointer"
                                 >
                                   Verify
                                 </button>
@@ -1210,98 +1319,110 @@ export default function EmsPage() {
           )}
 
           {/* ══════════════════════════════════════════════════════════
-              VIEW 3: MONTHLY RETURNS (Auto-Compile & HQ Sign-off - SRS 4.3)
+              VIEW 3: MONTHLY RETURNS
              ══════════════════════════════════════════════════════════ */}
           {activeView === 'returns' && (
             <div className="space-y-6">
-              <div className="p-6 bg-white fintech-card rounded-2xl flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-                <div>
-                  <h2 className="text-base font-extrabold text-zinc-950 tracking-tight flex items-center gap-2">
-                    <FileCheck2 className="w-5 h-5 text-emerald-600" />
-                    <span>Monthly Postal Expenditure Reconciliation (PFMA Return)</span>
-                  </h2>
-                  <p className="text-xs text-zinc-500 mt-0.5">
-                    Monthly statutory sign-off required for each DVLA station prior to central accounting reimbursement.
-                  </p>
+              <div className="p-6 bg-white fintech-card flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+                <div className="flex items-center gap-3.5">
+                  <div className="w-10 h-10 rounded-2xl bg-zinc-100 text-zinc-900 flex items-center justify-center shrink-0">
+                    <FileCheck2 className="w-5 h-5" />
+                  </div>
+                  <div>
+                    <h2 className="text-[15px] font-bold text-zinc-950 tracking-[-0.015em]">
+                      Monthly Postal Expenditure Reconciliation
+                    </h2>
+                    <p className="text-xs text-zinc-500 mt-0.5">
+                      Monthly statutory sign-off required prior to central accounting reimbursement
+                    </p>
+                  </div>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2.5">
                   <button
                     type="button"
                     onClick={() => setPfmaModalOpen(true)}
-                    className="px-4 py-2.5 rounded-xl font-bold text-xs bg-slate-800 hover:bg-slate-900 text-white shadow-xs flex items-center gap-2 transition"
+                    className="px-4 py-2.5 rounded-full font-semibold text-xs bg-white hover:bg-zinc-50 text-zinc-800 border border-zinc-200/90 flex items-center gap-2 transition cursor-pointer"
                   >
-                    <FileText className="w-4 h-4 text-white" />
-                    <span>View Statutory PFMA Statement</span>
+                    <FileText className="w-3.5 h-3.5" />
+                    <span>PFMA Statement</span>
                   </button>
                   <button
                     type="button"
                     onClick={() => setSubmitReturnModalOpen(true)}
-                    className="px-4 py-2.5 rounded-xl font-bold text-xs bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs flex items-center gap-2 transition"
+                    className="px-4 py-2.5 rounded-full font-semibold text-xs bg-zinc-950 hover:bg-emerald-700 text-white shadow-[0_8px_20px_-8px_rgba(9,9,11,0.45)] flex items-center gap-2 transition cursor-pointer"
                   >
-                    <Send className="w-4 h-4 text-white" />
-                    <span>Submit Current Month Return</span>
+                    <Send className="w-3.5 h-3.5 text-white" />
+                    <span>Submit Current Month</span>
                   </button>
                 </div>
               </div>
 
               {/* Returns Log Table */}
-              <div className="bg-white fintech-card rounded-2xl overflow-hidden">
+              <div className="bg-white fintech-card overflow-hidden">
                 <div className="overflow-x-auto">
                   <table className="w-full text-left text-xs border-collapse">
                     <thead>
-                      <tr className="border-b border-zinc-200/80 bg-zinc-50/80 text-zinc-400 font-semibold uppercase text-[10px] tracking-wider">
-                        <th className="py-3 px-4">Period</th>
-                        <th className="py-3 px-4">Station / Office</th>
-                        <th className="py-3 px-4 text-right">Letters Dispatched</th>
-                        <th className="py-3 px-4 text-right">Total Postage Spend</th>
-                        <th className="py-3 px-4">Submitted By</th>
-                        <th className="py-3 px-4 text-center">Status</th>
-                        <th className="py-3 px-4 text-right">Directorate Action</th>
+                      <tr className="border-b border-zinc-100 bg-zinc-50/70 text-zinc-400 font-semibold uppercase text-[10.5px] tracking-[0.06em]">
+                        <th className="py-3.5 px-4">Period</th>
+                        <th className="py-3.5 px-4">Station / Office</th>
+                        <th className="py-3.5 px-4 text-right">Letters</th>
+                        <th className="py-3.5 px-4 text-right">Postage Spend</th>
+                        <th className="py-3.5 px-4">Submitted By</th>
+                        <th className="py-3.5 px-4 text-center">Status</th>
+                        <th className="py-3.5 px-4 text-right">Action</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-zinc-100 text-zinc-800">
+                    <tbody className="divide-y divide-zinc-100/90 text-zinc-800">
                       {loadingReturns ? (
                         <tr>
-                          <td colSpan={7} className="py-12 text-center text-zinc-400">
-                            <Loader2 className="w-6 h-6 animate-spin mx-auto text-emerald-600" />
-                            <span className="mt-2 block">Loading monthly returns...</span>
+                          <td colSpan={7} className="py-14 text-center">
+                            <LogoSpinner size="sm" label="Loading monthly returns..." />
                           </td>
                         </tr>
                       ) : returns.length === 0 ? (
                         <tr>
-                          <td colSpan={7} className="py-12 text-center text-zinc-400 font-medium">
-                            No monthly returns submitted yet. Click &quot;Submit Current Month Return&quot; above.
+                          <td colSpan={7} className="py-14 text-center text-zinc-400 font-medium">
+                            No monthly returns submitted yet. Click &quot;Submit Current Month&quot; above.
                           </td>
                         </tr>
                       ) : (
                         returns.map((ret) => (
-                          <tr key={ret.id} className="hover:bg-zinc-50/80 transition">
-                            <td className="py-3 px-4 font-bold text-zinc-950 whitespace-nowrap">
+                          <tr key={ret.id} className="hover:bg-zinc-50/70 transition-colors">
+                            <td className="py-3.5 px-4 font-semibold text-zinc-950 whitespace-nowrap tabular-nums">
                               {ret.year}-{String(ret.month).padStart(2, '0')}
                             </td>
-                            <td className="py-3 px-4 font-semibold text-zinc-950">{ret.stationName}</td>
-                            <td className="py-3 px-4 text-right font-mono font-bold text-zinc-800">{ret.totalLetters}</td>
-                            <td className="py-3 px-4 text-right font-mono font-bold text-emerald-700">{formatGHS(ret.totalCost)}</td>
-                            <td className="py-3 px-4 text-zinc-600 text-[11px]">{ret.submittedByName || 'Station Manager'}</td>
-                            <td className="py-3 px-4 text-center">
+                            <td className="py-3.5 px-4 font-semibold text-zinc-950">{ret.stationName}</td>
+                            <td className="py-3.5 px-4 text-right font-semibold text-zinc-800 tabular-nums">{ret.totalLetters}</td>
+                            <td className="py-3.5 px-4 text-right font-semibold text-zinc-950 tabular-nums">{formatGHS(ret.totalCost)}</td>
+                            <td className="py-3.5 px-4 text-zinc-500 text-[11.5px]">{ret.submittedByName || 'Station Manager'}</td>
+                            <td className="py-3.5 px-4 text-center">
                               <span
-                                className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider ${
+                                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10.5px] font-semibold ${
                                   ret.status === 'Approved'
-                                    ? 'bg-emerald-100 text-emerald-800 border border-emerald-200'
+                                    ? 'bg-emerald-50 text-emerald-700'
                                     : ret.status === 'Unlocked'
-                                    ? 'bg-amber-100 text-amber-800 border border-amber-200'
-                                    : 'bg-blue-100 text-blue-800 border border-blue-200'
+                                    ? 'bg-amber-50 text-amber-700'
+                                    : 'bg-blue-50 text-blue-700'
                                 }`}
                               >
+                                <span
+                                  className={`w-1.5 h-1.5 rounded-full ${
+                                    ret.status === 'Approved'
+                                      ? 'bg-emerald-500'
+                                      : ret.status === 'Unlocked'
+                                      ? 'bg-amber-500'
+                                      : 'bg-blue-500'
+                                  }`}
+                                />
                                 {ret.status}
                               </span>
                             </td>
-                            <td className="py-3 px-4 text-right space-x-1.5 whitespace-nowrap">
+                            <td className="py-3.5 px-4 text-right space-x-1.5 whitespace-nowrap">
                               {isDirectorOrAdmin && ret.status === 'Submitted' && (
                                 <button
                                   onClick={() => handleApproveReturn(ret.id)}
-                                  className="px-2.5 py-1 rounded-lg text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white shadow-2xs"
+                                  className="px-3 py-1 rounded-full text-[11px] font-semibold bg-zinc-950 hover:bg-emerald-700 text-white transition cursor-pointer"
                                 >
                                   Approve HQ
                                 </button>
@@ -1318,24 +1439,28 @@ export default function EmsPage() {
           )}
 
           {/* ══════════════════════════════════════════════════════════
-              VIEW 4: REPORTS & EXPORT (Official SRS Reports - SRS 4.4)
+              VIEW 4: REPORTS & EXPORT
              ══════════════════════════════════════════════════════════ */}
           {activeView === 'reports' && (
             <div className="space-y-6">
               {/* Report Selection Bar */}
-              <div className="p-6 bg-white fintech-card rounded-2xl space-y-4">
+              <div className="p-6 bg-white fintech-card space-y-5">
                 <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-                  <div>
-                    <h2 className="text-base font-extrabold text-zinc-950 tracking-tight flex items-center gap-2">
-                      <FileSpreadsheet className="w-5 h-5 text-emerald-600" />
-                      <span>Official DVLA EMS Statutory Reports &amp; Exports</span>
-                    </h2>
-                    <p className="text-xs text-zinc-500 mt-0.5">
-                      Generate official DVLA postal expenditure schedules for Internal Audit and Ministry compliance
-                    </p>
+                  <div className="flex items-center gap-3.5">
+                    <div className="w-10 h-10 rounded-2xl bg-zinc-100 text-zinc-900 flex items-center justify-center shrink-0">
+                      <FileSpreadsheet className="w-5 h-5" />
+                    </div>
+                    <div>
+                      <h2 className="text-[15px] font-bold text-zinc-950 tracking-[-0.015em]">
+                        Statutory Reports &amp; Exports
+                      </h2>
+                      <p className="text-xs text-zinc-500 mt-0.5">
+                        Generate official DVLA postal expenditure schedules for audit and compliance
+                      </p>
+                    </div>
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2.5">
                     <button
                       onClick={() => {
                         const filename = `DVLA_EMS_${reportType}_${reportYear}_${reportMonth}`;
@@ -1378,57 +1503,63 @@ export default function EmsPage() {
                           );
                         }
                       }}
-                      className="px-4 py-2 rounded-xl font-bold text-xs bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs flex items-center gap-1.5 transition"
+                      className="px-4 py-2 rounded-full font-semibold text-xs bg-white hover:bg-zinc-50 text-zinc-800 border border-zinc-200/90 flex items-center gap-1.5 transition cursor-pointer"
                     >
-                      <Download className="w-4 h-4 text-white" />
-                      <span>Export to Excel (CSV)</span>
+                      <Download className="w-3.5 h-3.5" />
+                      <span>Export CSV</span>
                     </button>
 
                     <button
                       onClick={() => window.print()}
-                      className="px-4 py-2 rounded-xl font-bold text-xs bg-slate-800 hover:bg-slate-900 text-white shadow-xs flex items-center gap-1.5 transition"
+                      className="px-4 py-2 rounded-full font-semibold text-xs bg-zinc-950 hover:bg-emerald-700 text-white shadow-[0_8px_20px_-8px_rgba(9,9,11,0.45)] flex items-center gap-1.5 transition cursor-pointer"
                     >
-                      <Printer className="w-4 h-4 text-white" />
-                      <span>Print PDF Report</span>
+                      <Printer className="w-3.5 h-3.5 text-white" />
+                      <span>Print PDF</span>
                     </button>
                   </div>
                 </div>
 
-                {/* 4 Official Report Tabs */}
-                <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 pt-2">
+                {/* 4 Official Report Tabs — Chic Obsidian Active State */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
                   {[
-                    { id: 'detailed', title: '1. Detailed Dispatch Register', desc: 'Itemized letter particulars & costs' },
-                    { id: 'monthly_office', title: '2. Monthly Summary Per Office', desc: 'Aggregated letters & spend by station' },
-                    { id: 'national_consolidated', title: '3. National Consolidated Summary', desc: 'HQ total expenditure across all regions' },
-                    { id: 'non_compliant', title: '4. Non-Compliant Offices', desc: 'Missing returns or >7 days inactive' },
-                  ].map((rep) => (
-                    <button
-                      key={rep.id}
-                      onClick={() => setReportType(rep.id as any)}
-                      className={`p-3 rounded-xl border text-left transition ${
-                        reportType === rep.id
-                          ? 'border-emerald-600 bg-emerald-50/70 text-emerald-950 font-bold'
-                          : 'border-zinc-200/80 bg-zinc-50/70/50 hover:bg-zinc-100 text-zinc-700'
-                      }`}
-                    >
-                      <span className="text-xs font-bold block">{rep.title}</span>
-                      <span className="text-[10px] text-zinc-500 font-normal mt-0.5 block">{rep.desc}</span>
-                    </button>
-                  ))}
+                    { id: 'detailed', title: 'Detailed Dispatch Register', desc: 'Itemized letter particulars & costs' },
+                    { id: 'monthly_office', title: 'Monthly Office Summary', desc: 'Aggregated letters & spend by station' },
+                    { id: 'national_consolidated', title: 'National Consolidated', desc: 'HQ total expenditure across all regions' },
+                    { id: 'non_compliant', title: 'Non-Compliant Offices', desc: 'Missing returns or 7+ days inactive' },
+                  ].map((rep) => {
+                    const selected = reportType === rep.id;
+                    return (
+                      <button
+                        key={rep.id}
+                        type="button"
+                        onClick={() => setReportType(rep.id as any)}
+                        className={`p-4 rounded-2xl border text-left transition-all cursor-pointer ${
+                          selected
+                            ? 'border-zinc-950 bg-zinc-950 text-white shadow-[0_12px_28px_-14px_rgba(9,9,11,0.65)]'
+                            : 'border-zinc-200/80 bg-zinc-50/70 hover:bg-white hover:border-zinc-300 text-zinc-800'
+                        }`}
+                      >
+                        <span className="text-xs font-semibold block tracking-[-0.01em]">{rep.title}</span>
+                        <span className={`text-[11px] font-normal mt-1 block ${selected ? 'text-zinc-300' : 'text-zinc-500'}`}>
+                          {rep.desc}
+                        </span>
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
 
               {/* Report Preview Display */}
-              <div className="bg-white fintech-card rounded-2xl overflow-hidden">
-                <div className="p-4 bg-zinc-50/70 border-b border-zinc-200/80 flex items-center justify-between">
+              <div className="bg-white fintech-card overflow-hidden">
+                <div className="px-6 py-4 bg-zinc-50/70 border-b border-zinc-100 flex items-center justify-between">
                   <div className="flex items-center gap-2">
-                    <FileText className="w-4 h-4 text-emerald-600" />
-                    <span className="text-xs font-extrabold text-zinc-950 uppercase tracking-wider">
-                      Report Schedule: {reportType.replace(/_/g, ' ').toUpperCase()}
+                    <FileText className="w-4 h-4 text-zinc-700" />
+                    <span className="text-xs font-bold text-zinc-950 uppercase tracking-[0.06em]">
+                      {reportType.replace(/_/g, ' ')}
                     </span>
                   </div>
-                  <span className="text-[11px] font-semibold text-zinc-500">
-                    Period: {reportYear}-{reportMonth.padStart(2, '0')}
+                  <span className="px-2.5 py-1 rounded-full bg-white border border-zinc-200/80 text-[11px] font-semibold text-zinc-600 tabular-nums">
+                    {reportYear}-{reportMonth.padStart(2, '0')}
                   </span>
                 </div>
 
@@ -1579,154 +1710,93 @@ export default function EmsPage() {
           )}
 
           {/* ══════════════════════════════════════════════════════════
-              VIEW 5: OFFICES & COMPLIANCE (National Matrix - SRS 4.5)
+              VIEW 5: CMS (Create & Manage Offices, Regions, Departments, Purposes & Settings)
              ══════════════════════════════════════════════════════════ */}
-          {activeView === 'compliance' && (
-            <div className="space-y-4">
-              {/* Filter bar */}
-              <div className="p-4 bg-white fintech-card rounded-2xl flex flex-col md:flex-row items-center justify-between gap-3">
-                <div className="flex items-center gap-2">
-                  <Building2 className="w-5 h-5 text-emerald-600" />
-                  <div>
-                    <h3 className="text-sm font-extrabold text-zinc-950">National DVLA Office Compliance Directory</h3>
-                    <p className="text-xs text-zinc-500">Live monitoring of monthly return submissions and postal activity</p>
-                  </div>
-                </div>
-
-                <div className="flex flex-wrap items-center gap-2">
-                  <select
-                    value={complianceRegionFilter}
-                    onChange={(e) => setComplianceRegionFilter(e.target.value)}
-                    className="bg-zinc-50/70 border border-zinc-200 rounded-xl px-3 py-2 text-xs font-semibold text-zinc-700"
-                  >
-                    <option value="ALL">All Regions</option>
-                    {uniqueRegions.map((reg) => (
-                      <option key={reg} value={reg}>
-                        {reg}
-                      </option>
-                    ))}
-                  </select>
-
-                  <select
-                    value={complianceStatusFilter}
-                    onChange={(e) => setComplianceStatusFilter(e.target.value)}
-                    className="bg-zinc-50/70 border border-zinc-200 rounded-xl px-3 py-2 text-xs font-semibold text-zinc-700"
-                  >
-                    <option value="ALL">All Compliance States</option>
-                    <option value="Green">Green (Submitted)</option>
-                    <option value="Yellow">Yellow (Pending Submission)</option>
-                    <option value="Red">Red (Non-Compliant)</option>
-                  </select>
-
-                  <button
-                    onClick={fetchOffices}
-                    className="p-2 bg-zinc-100 hover:bg-zinc-200 text-zinc-600 rounded-xl transition"
-                    title="Refresh Offices"
-                  >
-                    <RefreshCw className="w-4 h-4" />
-                  </button>
-                </div>
-              </div>
-
-              {/* Office Grid Cards */}
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                {loadingOffices ? (
-                  <div className="col-span-full py-12 text-center text-zinc-400">
-                    <Loader2 className="w-6 h-6 animate-spin mx-auto text-emerald-600" />
-                    <span className="mt-2 block">Loading national office matrix...</span>
-                  </div>
-                ) : filteredOffices.length === 0 ? (
-                  <div className="col-span-full py-12 text-center text-zinc-400 font-medium">
-                    No offices match the selected filter criteria.
-                  </div>
-                ) : (
-                  filteredOffices.map((office) => (
-                    <div
-                      key={office.id}
-                      className="p-5 bg-white fintech-card rounded-2xl space-y-3 hover:border-emerald-300 transition"
-                    >
-                      <div className="flex items-start justify-between gap-2">
-                        <div>
-                          <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-400 block">
-                            {office.regionName} Region &bull; {office.code}
-                          </span>
-                          <h4 className="text-sm font-black text-zinc-950 mt-0.5">{office.name}</h4>
-                        </div>
-                        <span
-                          className={`px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider shrink-0 ${
-                            office.compliance === 'Green'
-                              ? 'bg-emerald-100 text-emerald-800 border border-emerald-200'
-                              : office.compliance === 'Yellow'
-                              ? 'bg-amber-100 text-amber-800 border border-amber-200'
-                              : 'bg-rose-100 text-rose-800 border border-rose-200'
-                          }`}
-                        >
-                          {office.compliance}
-                        </span>
-                      </div>
-
-                      <div className="grid grid-cols-2 gap-2 text-xs pt-1 border-t border-zinc-100">
-                        <div>
-                          <span className="text-[10px] text-zinc-400 block uppercase">Dispatches This Month</span>
-                          <span className="font-bold text-zinc-950 text-sm">{office.lettersThisMonth} letters</span>
-                        </div>
-                        <div>
-                          <span className="text-[10px] text-zinc-400 block uppercase">Postage Spend</span>
-                          <span className="font-mono font-bold text-emerald-700 text-sm">
-                            {formatGHS(office.costThisMonth)}
-                          </span>
-                        </div>
-                      </div>
-
-                      <div className="pt-1 flex items-center justify-between text-[11px] text-zinc-500">
-                        <span>Last Dispatch: {formatDispatchDate(office.lastDispatchDate || undefined)}</span>
-                        <span className="font-semibold text-zinc-700">{office.returnStatus}</span>
-                      </div>
-                    </div>
-                  ))
-                )}
-              </div>
-            </div>
+          {(activeView === 'compliance' || activeView === 'stations') && (
+            <CmsView
+              onDataChanged={() => {
+                fetchOffices();
+                fetchStats();
+                fetchCmsMeta();
+              }}
+            />
           )}
 
           {/* ══════════════════════════════════════════════════════════
-              VIEW 6: AUDIT TRAIL (Tamper-Proof Logs - SRS 4.6)
+              VIEW 6: USER ACCOUNTS & AUDIT TRAIL
              ══════════════════════════════════════════════════════════ */}
-          {activeView === 'stations' && <StationsView />}
-
           {activeView === 'users' && <UsersView />}
 
           {activeView === 'audit' && (
-            <div className="space-y-4">
-              <div className="p-4 bg-white fintech-card rounded-2xl flex flex-col md:flex-row items-center justify-between gap-3">
-                <div className="flex items-center gap-2">
-                  <ShieldCheck className="w-5 h-5 text-emerald-600" />
+            <div className="space-y-5">
+              <div className="p-5 bg-white fintech-card flex flex-col md:flex-row items-center justify-between gap-4">
+                <div className="flex items-center gap-3.5">
+                  <div className="w-10 h-10 rounded-2xl bg-zinc-100 text-zinc-900 flex items-center justify-center shrink-0">
+                    <ShieldCheck className="w-5 h-5" />
+                  </div>
                   <div>
-                    <h3 className="text-sm font-extrabold text-zinc-950">Tamper-Proof EMS Audit Trail</h3>
-                    <p className="text-xs text-zinc-500">
-                      Non-deletable system logs for dispatch entries, verifications, returns, and unlock events
+                    <h3 className="text-[15px] font-bold text-zinc-950 tracking-[-0.015em]">Tamper-Proof Audit Trail</h3>
+                    <p className="text-xs text-zinc-500 mt-0.5">
+                      Immutable system ledger for dispatches, verifications, returns, and approvals
                     </p>
                   </div>
                 </div>
 
-                <div className="flex items-center gap-2">
-                  <select
-                    value={auditFilter}
-                    onChange={(e) => setAuditFilter(e.target.value)}
-                    className="bg-zinc-50/70 border border-zinc-200 rounded-xl px-3 py-2 text-xs font-semibold text-zinc-700"
+                <div className="flex flex-wrap items-center gap-2.5 w-full md:w-auto">
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      fetchAudit();
+                    }}
+                    className="flex items-center gap-2 flex-1 md:flex-initial"
                   >
-                    <option value="ALL">All Event Types</option>
-                    <option value="DISPATCH_LOGGED">Dispatch Logged</option>
-                    <option value="DISPATCH_VERIFIED">Dispatch Verified</option>
-                    <option value="DISPATCH_REJECTED">Dispatch Rejected</option>
-                    <option value="RETURN_SUBMITTED">Return Submitted</option>
-                    <option value="RETURN_APPROVED">Return Approved</option>
-                    <option value="RETURN_UNLOCKED">Return Unlocked</option>
-                  </select>
+                    <div className="relative flex-1 md:w-64">
+                      <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-zinc-400" />
+                      <input
+                        type="text"
+                        value={auditSearch}
+                        onChange={(e) => setAuditSearch(e.target.value)}
+                        placeholder="Search actor, station, details..."
+                        className="w-full bg-zinc-50/90 border border-zinc-200/80 rounded-full pl-10 pr-8 py-2 text-xs font-medium text-zinc-950 focus:bg-white focus:border-zinc-900 outline-none transition"
+                      />
+                      {auditSearch && (
+                        <button
+                          type="button"
+                          onClick={() => setAuditSearch('')}
+                          aria-label="Clear audit search"
+                          className="absolute right-2.5 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-700 p-0.5 cursor-pointer"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </div>
+                    <button
+                      type="submit"
+                      className="px-4 py-2 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold flex items-center gap-1.5 transition cursor-pointer shrink-0 shadow-[0_6px_16px_-6px_rgba(4,120,87,0.5)]"
+                    >
+                      <Search className="w-3.5 h-3.5 text-white" />
+                      <span>Search</span>
+                    </button>
+                  </form>
+
+                  <Select value={auditFilter} onValueChange={setAuditFilter}>
+                    <SelectTrigger className="w-[195px] h-9 text-xs font-medium rounded-full">
+                      <SelectValue placeholder="All Event Types" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="ALL">All Event Types</SelectItem>
+                      <SelectItem value="DISPATCH_LOGGED">Dispatch Logged</SelectItem>
+                      <SelectItem value="DISPATCH_VERIFIED">Dispatch Verified</SelectItem>
+                      <SelectItem value="DISPATCH_REJECTED">Dispatch Rejected</SelectItem>
+                      <SelectItem value="RETURN_SUBMITTED">Return Submitted</SelectItem>
+                      <SelectItem value="RETURN_APPROVED">Return Approved</SelectItem>
+                      <SelectItem value="RETURN_UNLOCKED">Return Unlocked</SelectItem>
+                    </SelectContent>
+                  </Select>
 
                   <button
                     onClick={fetchAudit}
-                    className="p-2 bg-zinc-100 hover:bg-zinc-200 text-zinc-600 rounded-xl transition"
+                    className="w-9 h-9 rounded-full border border-zinc-200/80 bg-white hover:bg-zinc-50 text-zinc-500 hover:text-zinc-950 flex items-center justify-center transition cursor-pointer"
                     title="Refresh Audit Logs"
                   >
                     <RefreshCw className="w-4 h-4" />
@@ -1735,36 +1805,35 @@ export default function EmsPage() {
               </div>
 
               {/* Audit Table */}
-              <div className="bg-white fintech-card rounded-2xl overflow-hidden">
+              <div className="bg-white fintech-card overflow-hidden">
                 <div className="overflow-x-auto">
                   <table className="w-full text-left text-xs border-collapse">
                     <thead>
-                      <tr className="border-b border-zinc-200/80 bg-zinc-50/80 text-zinc-400 font-semibold uppercase text-[10px] tracking-wider">
-                        <th className="py-3 px-4">Timestamp</th>
-                        <th className="py-3 px-4">Event Type</th>
-                        <th className="py-3 px-4">Actor</th>
-                        <th className="py-3 px-4">Station</th>
-                        <th className="py-3 px-4">Event Details &amp; Justification</th>
+                      <tr className="border-b border-zinc-100 bg-zinc-50/70 text-zinc-400 font-semibold uppercase text-[10.5px] tracking-[0.06em]">
+                        <th className="py-3.5 px-4">Timestamp</th>
+                        <th className="py-3.5 px-4">Event Type</th>
+                        <th className="py-3.5 px-4">Actor</th>
+                        <th className="py-3.5 px-4">Station</th>
+                        <th className="py-3.5 px-4">Details</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-zinc-100 text-zinc-800">
+                    <tbody className="divide-y divide-zinc-100/90 text-zinc-800">
                       {loadingAudit ? (
                         <tr>
-                          <td colSpan={5} className="py-12 text-center text-zinc-400">
-                            <Loader2 className="w-6 h-6 animate-spin mx-auto text-emerald-600" />
-                            <span className="mt-2 block">Loading tamper-proof audit trail...</span>
+                          <td colSpan={5} className="py-14 text-center">
+                            <LogoSpinner size="sm" label="Loading tamper-proof audit trail..." />
                           </td>
                         </tr>
                       ) : filteredAuditLogs.length === 0 ? (
                         <tr>
-                          <td colSpan={5} className="py-12 text-center text-zinc-400 font-medium">
+                          <td colSpan={5} className="py-14 text-center text-zinc-400 font-medium">
                             No audit trail logs recorded yet.
                           </td>
                         </tr>
                       ) : (
                         filteredAuditLogs.map((log) => (
-                          <tr key={log.id} className="hover:bg-zinc-50/80 transition">
-                            <td className="py-3 px-4 text-zinc-500 font-mono whitespace-nowrap text-[11px]">
+                          <tr key={log.id} className="hover:bg-zinc-50/70 transition-colors">
+                            <td className="py-3.5 px-4 text-zinc-500 font-mono whitespace-nowrap text-[11px]">
                               {new Date(log.timestamp).toLocaleString('en-GB', {
                                 day: '2-digit',
                                 month: 'short',
@@ -1774,27 +1843,27 @@ export default function EmsPage() {
                                 second: '2-digit',
                               })}
                             </td>
-                            <td className="py-3 px-4">
+                            <td className="py-3.5 px-4">
                               <span
-                                className={`px-2 py-0.5 rounded-md text-[10px] font-bold uppercase ${
+                                className={`inline-flex items-center px-2.5 py-1 rounded-full text-[10px] font-semibold uppercase tracking-wide ${
                                   log.severity === 'success'
-                                    ? 'bg-emerald-100 text-emerald-800 border border-emerald-200'
+                                    ? 'bg-emerald-50 text-emerald-700'
                                     : log.severity === 'warning'
-                                    ? 'bg-amber-100 text-amber-800 border border-amber-200'
+                                    ? 'bg-amber-50 text-amber-700'
                                     : log.severity === 'alert'
-                                    ? 'bg-rose-100 text-rose-800 border border-rose-200'
-                                    : 'bg-blue-100 text-blue-800 border border-blue-200'
+                                    ? 'bg-rose-50 text-rose-700'
+                                    : 'bg-blue-50 text-blue-700'
                                 }`}
                               >
                                 {log.eventType.replace(/_/g, ' ')}
                               </span>
                             </td>
-                            <td className="py-3 px-4">
-                              <span className="font-bold text-zinc-950 block">{log.actor}</span>
-                              <span className="text-[10px] text-zinc-400">{log.role}</span>
+                            <td className="py-3.5 px-4">
+                              <span className="font-semibold text-zinc-950 block">{log.actor}</span>
+                              <span className="text-[10.5px] text-zinc-400">{log.role}</span>
                             </td>
-                            <td className="py-3 px-4 font-semibold text-zinc-800">{log.station}</td>
-                            <td className="py-3 px-4 text-zinc-700 leading-snug">{log.details}</td>
+                            <td className="py-3.5 px-4 font-semibold text-zinc-800">{log.station}</td>
+                            <td className="py-3.5 px-4 text-zinc-600 leading-relaxed">{log.details}</td>
                           </tr>
                         ))
                       )}
@@ -1804,29 +1873,30 @@ export default function EmsPage() {
               </div>
             </div>
           )}
+          </div>
         </main>
       </div>
 
-      {/* ── Modal: New Postal Dispatch Entry (Light Mode) ── */}
+      {/* ── Modal: New Postal Dispatch Entry ── */}
       {createModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-xs p-4">
-          <div className="bg-white border border-zinc-200/80 rounded-3xl shadow-xl w-full max-w-xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
-            <div className="flex items-center justify-between p-5 border-b border-zinc-200/80 bg-gradient-to-r from-emerald-50/90 to-white">
-              <div className="flex items-center gap-2.5">
-                <div className="h-8 w-8 rounded-xl bg-emerald-100 text-emerald-800 flex items-center justify-center">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-zinc-950/50 backdrop-blur-md p-4">
+          <div className="ems-modal-shell bg-white border border-zinc-200/80 rounded-[28px] w-full max-w-xl shadow-[0_28px_70px_-20px_rgba(9,9,11,0.38)] overflow-hidden flex flex-col max-h-[90vh]">
+            <div className="flex items-center justify-between px-6 py-5 border-b border-zinc-100 bg-white">
+              <div className="flex items-center gap-3">
+                <div className="h-9 w-9 rounded-xl bg-zinc-950 text-white flex items-center justify-center">
                   <Send className="w-4 h-4" />
                 </div>
                 <div>
-                  <h3 className="font-black text-sm text-zinc-950">New GhanaPost EMS Dispatch</h3>
-                  <p className="text-[11px] text-zinc-500">Record outgoing correspondence &amp; courier fee</p>
+                  <h3 className="font-bold text-[15px] text-zinc-950 tracking-[-0.015em]">New Ghana Post EMS Dispatch</h3>
+                  <p className="text-[11.5px] text-zinc-500">Record outgoing correspondence &amp; courier fee</p>
                 </div>
               </div>
               <button
                 type="button"
                 onClick={() => setCreateModalOpen(false)}
-                className="p-1.5 text-zinc-400 hover:text-zinc-600 rounded-lg hover:bg-zinc-100"
+                className="p-2 text-zinc-400 hover:text-zinc-950 rounded-full hover:bg-zinc-100 transition cursor-pointer"
               >
-                <X className="w-5 h-5" />
+                <X className="w-4 h-4" />
               </button>
             </div>
 
@@ -1899,18 +1969,22 @@ export default function EmsPage() {
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-bold text-zinc-700 mb-1">Document Purpose (SRS)</label>
-                  <select
+                  <label className="block text-xs font-bold text-zinc-700 mb-1">Document Purpose</label>
+                  <Select
                     value={createForm.purpose}
-                    onChange={(e) => setCreateForm({ ...createForm, purpose: e.target.value })}
-                    className="w-full bg-zinc-50/70 border border-zinc-200 rounded-xl px-3 py-2 text-xs font-semibold text-zinc-950"
+                    onValueChange={(val) => setCreateForm({ ...createForm, purpose: val })}
                   >
-                    {EMS_PURPOSES.map((p) => (
-                      <option key={p} value={p}>
-                        {p}
-                      </option>
-                    ))}
-                  </select>
+                    <SelectTrigger className="h-9 text-xs font-semibold">
+                      <SelectValue placeholder="Select purpose" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {cmsPurposes.map((p) => (
+                        <SelectItem key={p} value={p}>
+                          {p}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
                 </div>
                 <div>
                   <label className="block text-xs font-bold text-zinc-700 mb-1">
@@ -1966,18 +2040,18 @@ export default function EmsPage() {
                 </div>
               </div>
 
-              <div className="pt-2 flex justify-end gap-2">
+              <div className="pt-3 flex justify-end gap-2.5 border-t border-zinc-100">
                 <button
                   type="button"
                   onClick={() => setCreateModalOpen(false)}
-                  className="px-4 py-2 text-xs font-semibold text-zinc-600 hover:bg-zinc-100 rounded-xl transition"
+                  className="px-4 py-2.5 text-xs font-semibold text-zinc-600 hover:text-zinc-950 hover:bg-zinc-100 rounded-full transition cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="px-5 py-2.5 rounded-xl font-bold text-xs bg-emerald-600 hover:bg-emerald-700 text-white shadow-md shadow-emerald-600/25 transition flex items-center gap-1.5"
+                  className="px-5 py-2.5 rounded-full font-semibold text-xs bg-zinc-950 hover:bg-emerald-700 text-white shadow-[0_8px_20px_-8px_rgba(9,9,11,0.45)] transition flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
                 >
                   {submitting ? (
                     <>
@@ -1986,8 +2060,8 @@ export default function EmsPage() {
                     </>
                   ) : (
                     <>
-                      <Send className="w-4 h-4 text-white" />
-                      <span>Submit Postal Dispatch</span>
+                      <Send className="w-3.5 h-3.5 text-white" />
+                      <span>Submit Dispatch</span>
                     </>
                   )}
                 </button>
@@ -1997,10 +2071,10 @@ export default function EmsPage() {
         </div>
       )}
 
-      {/* ── Modal: Receipt Image Viewer (Light Mode) ── */}
+      {/* ── Modal: Receipt Image Viewer ── */}
       {receiptModalOpen && activeReceiptUrl && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-xs p-4">
-          <div className="bg-white border border-zinc-200/80 rounded-3xl shadow-xl w-full max-w-2xl shadow-2xl overflow-hidden flex flex-col max-h-[85vh]">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-zinc-950/50 backdrop-blur-md p-4">
+          <div className="ems-modal-shell bg-white border border-zinc-200/80 rounded-[28px] w-full max-w-2xl shadow-2xl overflow-hidden flex flex-col max-h-[85vh]">
             <div className="flex items-center justify-between p-4 border-b border-zinc-200/80 bg-zinc-50/70">
               <h3 className="font-bold text-sm text-zinc-950">GhanaPost Official Receipt Voucher</h3>
               <button onClick={() => setReceiptModalOpen(false)} className="p-1 hover:bg-zinc-100 rounded-lg">
@@ -2022,10 +2096,10 @@ export default function EmsPage() {
         </div>
       )}
 
-      {/* ── Modal: Manager Verify / Reject (Light Mode) ── */}
+      {/* ── Modal: Manager Verify / Reject ── */}
       {verifyModalOpen && selectedDispatch && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-xs p-4">
-          <div className="bg-white border border-zinc-200/80 rounded-3xl shadow-xl w-full max-w-md shadow-2xl overflow-hidden p-6 space-y-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-zinc-950/50 backdrop-blur-md p-4">
+          <div className="ems-modal-shell bg-white border border-zinc-200/80 rounded-[28px] w-full max-w-md shadow-2xl overflow-hidden p-6 space-y-4">
             <h3 className="font-black text-sm text-zinc-950">Station Manager Verification Audit</h3>
             <p className="text-xs text-zinc-600">
               Audit dispatch <span className="font-mono font-bold text-emerald-700">{selectedDispatch.emsTrackingNumber}</span> for recipient{' '}
@@ -2065,10 +2139,10 @@ export default function EmsPage() {
         </div>
       )}
 
-      {/* ── Modal: Submit Monthly Return (Light Mode) ── */}
+      {/* ── Modal: Submit Monthly Return ── */}
       {submitReturnModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-xs p-4">
-          <div className="bg-white border border-zinc-200/80 rounded-3xl shadow-xl w-full max-w-md shadow-2xl p-6 space-y-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-zinc-950/50 backdrop-blur-md p-4">
+          <div className="ems-modal-shell bg-white border border-zinc-200/80 rounded-[28px] w-full max-w-md shadow-2xl p-6 space-y-4">
             <h3 className="font-black text-sm text-zinc-950">Submit Monthly Postal Return to HQ</h3>
             <p className="text-xs text-zinc-600 leading-relaxed">
               This will compile and lock all outgoing correspondence dispatches and GhanaPost receipt costs for the current calendar month and transmit them to the Director of Administration for audit sign-off.
@@ -2097,10 +2171,10 @@ export default function EmsPage() {
         </div>
       )}
 
-      {/* ── Modal: Official GhanaPost EMS Courier Consignment Note (Printable Waybill - Light Mode) ── */}
+      {/* ── Modal: Official GhanaPost EMS Courier Consignment Note (Printable Waybill) ── */}
       {consignmentModalOpen && consignmentItem && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-xs p-4 overflow-y-auto">
-          <div className="bg-white border border-zinc-200/80 rounded-3xl shadow-xl w-full max-w-2xl shadow-2xl overflow-hidden my-auto">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-zinc-950/50 backdrop-blur-md p-4 overflow-y-auto">
+          <div className="ems-modal-shell bg-white border border-zinc-200/80 rounded-[28px] w-full max-w-2xl shadow-2xl overflow-hidden my-auto">
             {/* Modal Header */}
             <div className="p-4 sm:px-6 bg-zinc-50/70 border-b border-zinc-200/80 flex items-center justify-between">
               <div className="flex items-center gap-2">
@@ -2129,23 +2203,28 @@ export default function EmsPage() {
             </div>
 
             {/* Printable Consignment Body */}
-            <div className="p-6 sm:p-8 space-y-5 bg-white text-zinc-950 font-sans print:p-0">
+            <div className="ems-print-sheet p-6 sm:p-8 space-y-5 bg-white text-zinc-950 font-sans print:p-0">
               <div className="flex items-start justify-between border-b-2 border-slate-900 pb-4">
-                <div className="space-y-1">
-                  <div className="flex items-center gap-2">
-                    <span className="font-black text-xs uppercase tracking-widest text-zinc-950">
-                      REPUBLIC OF GHANA
-                    </span>
-                    <span className="px-2 py-0.5 rounded-sm bg-slate-900 text-white text-[9px] font-black uppercase tracking-wider">
-                      OFFICIAL COURIER
-                    </span>
+                <div className="flex items-center gap-3.5">
+                  <div className="w-14 h-14 rounded-2xl bg-white border border-zinc-200/80 p-0 overflow-hidden flex items-center justify-center shrink-0">
+                    <img src="/logo.png" alt="DVLA Logo" className="w-full h-full object-contain scale-[1.18]" />
                   </div>
-                  <h2 className="text-lg font-black tracking-tight text-zinc-950 leading-none">
-                    DRIVER AND VEHICLE LICENSING AUTHORITY
-                  </h2>
-                  <p className="text-xs font-semibold text-zinc-600">
-                    Transport &amp; Postal Logistics Division &bull; Head Office &amp; Station Network
-                  </p>
+                  <div className="space-y-1">
+                    <div className="flex items-center gap-2">
+                      <span className="font-bold text-[11px] uppercase tracking-widest text-zinc-600">
+                        REPUBLIC OF GHANA
+                      </span>
+                      <span className="px-2 py-0.5 rounded-full bg-zinc-950 text-white text-[9px] font-bold uppercase tracking-wider">
+                        OFFICIAL COURIER
+                      </span>
+                    </div>
+                    <h2 className="text-base font-extrabold tracking-tight text-zinc-950 leading-none">
+                      DRIVER AND VEHICLE LICENSING AUTHORITY
+                    </h2>
+                    <p className="text-xs font-medium text-zinc-500">
+                      Transport &amp; Postal Logistics Division &bull; Head Office &amp; Station Network
+                    </p>
+                  </div>
                 </div>
 
                 <div className="text-right">
@@ -2269,10 +2348,10 @@ export default function EmsPage() {
         </div>
       )}
 
-      {/* ── Modal: Statutory PFMA Monthly Postal Statement (Light Mode) ── */}
+      {/* ── Modal: Statutory PFMA Monthly Postal Statement ── */}
       {pfmaModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-xs p-4 overflow-y-auto">
-          <div className="bg-white border border-zinc-200/80 rounded-3xl shadow-xl w-full max-w-3xl shadow-2xl overflow-hidden my-auto">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-zinc-950/50 backdrop-blur-md p-4 overflow-y-auto">
+          <div className="ems-modal-shell bg-white border border-zinc-200/80 rounded-[28px] w-full max-w-3xl shadow-2xl overflow-hidden my-auto">
             {/* Header */}
             <div className="p-4 sm:px-6 bg-zinc-50/70 border-b border-zinc-200/80 flex items-center justify-between">
               <div className="flex items-center gap-2">
@@ -2301,19 +2380,22 @@ export default function EmsPage() {
             </div>
 
             {/* Statement Content */}
-            <div className="p-6 sm:p-8 space-y-6 bg-white text-zinc-950 print:p-0">
-              <div className="text-center space-y-1 border-b-2 border-slate-900 pb-4">
-                <span className="text-[10px] font-black uppercase tracking-widest text-zinc-500">
+            <div className="ems-print-sheet p-6 sm:p-8 space-y-6 bg-white text-zinc-950 print:p-0">
+              <div className="text-center space-y-1.5 border-b-2 border-slate-900 pb-4">
+                <div className="w-14 h-14 mx-auto mb-2 rounded-2xl bg-white border border-zinc-200/80 p-0 overflow-hidden flex items-center justify-center">
+                  <img src="/logo.png" alt="DVLA Logo" className="w-full h-full object-contain scale-[1.18]" />
+                </div>
+                <span className="text-[10px] font-bold uppercase tracking-widest text-zinc-500 block">
                   REPUBLIC OF GHANA &bull; PUBLIC FINANCIAL MANAGEMENT ACT (ACT 921)
                 </span>
-                <h2 className="text-lg font-black tracking-tight text-zinc-950 uppercase">
-                  Driver and Vehicle Licensing Authority (DVLA)
+                <h2 className="text-lg font-extrabold tracking-tight text-zinc-950 uppercase">
+                  {cmsSettings.orgName}
                 </h2>
                 <h3 className="text-sm font-bold text-emerald-800">
                   MONTHLY POSTAGE IMPREST LIQUIDATION &amp; CORRESPONDENCE DISPATCH STATEMENT
                 </h3>
                 <p className="text-xs text-zinc-600">
-                  Accounting Period: October 2026 &bull; Sub-Vote: Official Postal Logistics &amp; Expedited Mail Service
+                  Accounting Period: October 2026 &bull; Sub-Vote: {cmsSettings.subVoteLabel}
                 </p>
               </div>
 
@@ -2325,18 +2407,18 @@ export default function EmsPage() {
                 </div>
                 <div className="p-3 bg-zinc-50/70 border border-zinc-200/80 rounded-xl space-y-1">
                   <span className="text-[10px] font-bold uppercase text-zinc-400">Monthly Imprest Advance</span>
-                  <span className="font-mono font-bold text-zinc-950 block text-sm">GHS 500.00</span>
+                  <span className="font-mono font-bold text-zinc-950 block text-sm">{formatGHS(cmsSettings.monthlyImprest)}</span>
                 </div>
                 <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-xl space-y-1">
                   <span className="text-[10px] font-bold uppercase text-emerald-700">Total Tariffs Dispatched</span>
                   <span className="font-mono font-bold text-emerald-800 block text-sm">
-                    {formatGHS(stats?.month.totalCost ?? 110)}
+                    {formatGHS(stats?.month.totalCost ?? 0)}
                   </span>
                 </div>
                 <div className="p-3 bg-amber-50 border border-amber-200 rounded-xl space-y-1">
                   <span className="text-[10px] font-bold uppercase text-amber-700">Liquid Imprest Balance</span>
                   <span className="font-mono font-bold text-amber-800 block text-sm">
-                    {formatGHS(Math.max(0, 500 - Number(stats?.month.totalCost ?? 110)))}
+                    {formatGHS(Math.max(0, cmsSettings.monthlyImprest - Number(stats?.month.totalCost ?? 0)))}
                   </span>
                 </div>
               </div>

@@ -22,8 +22,10 @@ import {
 } from 'lucide-react';
 import { useFleet } from '@/context/FleetContext';
 import { Station, CMSData } from '@/types/fleet';
+import { useToast } from '@/components/ui/toast';
 
 export default function SettingsPage() {
+  const toast = useToast();
   const { 
     vehicles,
     stations, 
@@ -68,7 +70,7 @@ export default function SettingsPage() {
   const handleSaveProfile = (e: React.FormEvent) => {
     e.preventDefault();
     updateSettings({ adminName, adminBranch });
-    alert('Profile configurations updated successfully.');
+    toast.success('Profile configurations updated successfully.', 'Profile Saved');
   };
 
   // Save Constants
@@ -82,7 +84,7 @@ export default function SettingsPage() {
       serviceMileageThreshold: Number(serviceMileageThreshold) || 5000,
       fuelPricePerLiter: Number(fuelPricePerLiter) || 15
     });
-    alert('System operational thresholds updated.');
+    toast.success('System operational thresholds updated.', 'Thresholds Updated');
   };
 
   // Add CMS Item
@@ -90,6 +92,7 @@ export default function SettingsPage() {
     e.preventDefault();
     if (!newCmsItemText.trim()) return;
     addCMSItem(activeCmsCategory, newCmsItemText.trim());
+    toast.success(`Added "${newCmsItemText.trim()}" to CMS options.`, 'CMS Updated');
     setNewCmsItemText('');
   };
 
@@ -105,6 +108,7 @@ export default function SettingsPage() {
         location: stationForm.location,
         code: stationForm.code
       });
+      toast.success(`Station "${stationForm.name}" updated.`, 'Station Updated');
       setEditingStation(null);
     } else {
       const newStation: Station = {
@@ -114,6 +118,7 @@ export default function SettingsPage() {
         code: stationForm.code
       };
       addStation(newStation);
+      toast.success(`Station "${newStation.name}" added.`, 'Station Added');
     }
 
     setIsStationModalOpen(false);
@@ -133,12 +138,16 @@ export default function SettingsPage() {
   const handleDeleteStationClick = (station: Station) => {
     const count = vehicles.filter(v => v.stationId === station.id).length;
     if (count > 0) {
-      alert(`Cannot delete station "${station.name}". There are currently ${count} fleet vehicles stationed here. Please dispatch them to another depot first.`);
+      toast.warning(
+        `Cannot delete station "${station.name}". There are currently ${count} fleet vehicles stationed here. Please dispatch them to another depot first.`,
+        'Station In Use'
+      );
       return;
     }
     
     if (confirm(`Are you sure you want to retire depot "${station.name}" (${station.code})?`)) {
       deleteStation(station.id);
+      toast.success(`Depot "${station.name}" retired.`, 'Station Removed');
     }
   };
 

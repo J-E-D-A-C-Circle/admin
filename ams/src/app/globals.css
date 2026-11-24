@@ -1,8 +1,8 @@
-@import url('https://fonts.googleapis.com/css2?family=Public+Sans:ital,wght@0,300..800;1,300..800&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Poppins:ital,wght@0,300;0,400;0,500;0,600;0,700;0,800;0,900;1,400&display=swap');
 @import "tailwindcss";
 
 @theme inline {
-  --font-sans: 'Public Sans', var(--font-public-sans), system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-sans: 'Poppins', system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   --color-slate-950: var(--slate-950);
   --color-slate-900: var(--slate-900);
   --color-slate-800: var(--slate-800);
@@ -20,17 +20,39 @@
 }
 
 :root,
-html.dark {
-  --background: #020617;
-  --foreground: #f8fafc;
-  --font-geist-sans: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+html.light {
+  --background: #f6f7f9;
+  --foreground: #09090b;
+  --font-geist-sans: 'Poppins', system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   --font-geist-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
 
-  /* Theme variables mapping to dark mode colors */
-  --slate-950: #020617;
-  --slate-900: #0f172a;
-  --slate-800: #1e293b;
-  --slate-700: #334155;
+  /* Porcelain Executive Light Palette */
+  --slate-950: #f8fafc;
+  --slate-900: #ffffff;
+  --slate-800: #e5e7eb;
+  --slate-700: #d1d5db;
+  --slate-600: #374151;
+  --slate-500: #4b5563;
+  --slate-400: #6b7280;
+  --slate-300: #1f2937;
+  --slate-200: #111827;
+  --slate-100: #09090b;
+
+  /* Signature DVLA Sovereign Emerald Accent */
+  --amber-500: #047857;
+  --amber-600: #065f46;
+  --amber-400: #059669;
+}
+
+html.dark {
+  --background: #070b14;
+  --foreground: #f8fafc;
+
+  /* Midnight Obsidian Dark Palette */
+  --slate-950: #070b14;
+  --slate-900: #0d1322;
+  --slate-800: #1c263b;
+  --slate-700: #2b3854;
   --slate-600: #475569;
   --slate-500: #64748b;
   --slate-400: #94a3b8;
@@ -38,72 +60,50 @@ html.dark {
   --slate-200: #e2e8f0;
   --slate-100: #f8fafc;
 
-  --amber-500: #f59e0b;
-  --amber-600: #d97706;
-  --amber-400: #fbbf24;
-}
-
-html.light {
-  --background: #f8fafc;
-  --foreground: #0f172a;
-
-  /* Light mode colors matching the user's images (high contrast) */
-  --slate-950: #ffffff;
-  /* Card / dialog backgrounds */
-  --slate-900: #ffffff;
-  /* Sidebar background */
-  --slate-800: #e2e8f0;
-  /* Borders */
-  --slate-700: #cbd5e1;
-  /* Hover borders */
-  --slate-600: #334155;
-  /* Inactive sidebar / secondary labels text (high contrast) */
-  --slate-500: #475569;
-  /* Secondary texts / placeholders (high contrast) */
-  --slate-400: #64748b;
-  /* Muted subtext / lines (high contrast) */
-  --slate-300: #1e293b;
-  /* Body text */
-  --slate-200: #0f172a;
-  /* Headings */
-  --slate-100: #0f172a;
-  /* High-contrast text */
-
-  /* Emerald/green brand colors matching the user's images */
-  --amber-500: #00966c;
-  /* Vibrant emerald green for primary actions & indicators */
-  --amber-600: #007f5a;
-  /* Button hover state */
-  --amber-400: #047857;
-  /* Accent text links and active states */
+  --amber-500: #10b981;
+  --amber-600: #059669;
+  --amber-400: #34d399;
 }
 
 body {
   background: var(--background);
   color: var(--foreground);
-  font-family: 'Public Sans', var(--font-public-sans), -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  font-family: 'Poppins', -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
-  transition: background-color 0.3s ease, color 0.3s ease;
+  transition: background-color 0.25s ease, color 0.25s ease;
 }
 
-/* Scrollbar styling */
+/* Precision hairline top accent */
+body::before {
+  content: '';
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 3px;
+  background: linear-gradient(90deg, #ce1126 0%, #ce1126 33.33%, #fcd116 33.33%, #fcd116 66.66%, #006b3f 66.66%, #006b3f 100%);
+  z-index: 60;
+  pointer-events: none;
+}
+
+/* Modern Scrollbars */
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
 }
 
 ::-webkit-scrollbar-track {
-  background: var(--background);
+  background: transparent;
 }
 
 ::-webkit-scrollbar-thumb {
-  background: var(--slate-800);
-  border-radius: 3px;
+  background: rgba(100, 116, 139, 0.28);
+  border-radius: 9999px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: var(--slate-700);
+  background: rgba(100, 116, 139, 0.45);
 }
 
 /* Focus ring */
@@ -112,12 +112,20 @@ body {
   outline-offset: 2px;
 }
 
-/* Table row hover */
-tbody tr:hover {
-  background: var(--background);
+/* Table refinements */
+tbody tr {
+  transition: background-color 150ms ease;
 }
 
-/* Transitions */
+tbody tr:hover {
+  background: rgba(4, 120, 87, 0.035);
+}
+
+html.dark tbody tr:hover {
+  background: rgba(255, 255, 255, 0.03);
+}
+
+/* Smooth Transitions */
 *,
 *::before,
 *::after {
@@ -126,218 +134,151 @@ tbody tr:hover {
   transition-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
 }
 
-/* Override for transforms — keep them instant */
 .transition-all {
   transition-property: all;
 }
 
-/* ── Light-mode overrides for CSS layout structures ── */
+/* ── Luxury Card & Surface Styling in Light Mode ── */
 html.light body,
 html.light .flex.h-screen.overflow-hidden,
 html.light .h-full.flex.items-center.justify-center {
-  background-color: #f8fafc !important;
+  background-color: #f6f7f9 !important;
 }
 
-/* Force titles to use very dark slate in light mode */
+html.light .ams-card {
+  background: #ffffff !important;
+  border-color: rgba(15, 23, 42, 0.075) !important;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03), 0 10px 26px -14px rgba(15, 23, 42, 0.09) !important;
+}
+
+html.light .ams-card:hover {
+  border-color: rgba(4, 120, 87, 0.22) !important;
+  box-shadow: 0 2px 4px rgba(15, 23, 42, 0.04), 0 16px 34px -16px rgba(15, 23, 42, 0.14) !important;
+}
+
+html.dark .ams-card {
+  background: linear-gradient(180deg, rgba(16, 24, 42, 0.92) 0%, rgba(13, 19, 34, 0.96) 100%) !important;
+  border-color: rgba(255, 255, 255, 0.075) !important;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.35), 0 14px 32px -16px rgba(0, 0, 0, 0.65) !important;
+}
+
+html.dark .ams-card:hover {
+  border-color: rgba(52, 211, 153, 0.28) !important;
+}
+
+/* Force crisp dark ink titles in light mode */
 html.light .text-white {
-  color: #0f172a !important;
+  color: #09090b !important;
 }
 
-/* Make primary button texts white in light mode */
+/* Keep explicit white text white on filled buttons & emerald badges */
 html.light .bg-amber-500,
-html.light .bg-amber-600 {
+html.light .bg-amber-600,
+html.light .bg-emerald-600,
+html.light .bg-emerald-700,
+html.light .bg-red-600,
+html.light .bg-zinc-950,
+html.light .bg-amber-500 *,
+html.light .bg-amber-600 *,
+html.light .bg-emerald-600 *,
+html.light .bg-emerald-700 *,
+html.light .bg-red-600 * {
   color: #ffffff !important;
 }
 
-/* Fix input, select, and textarea fields to look gorgeous in light mode */
+/* Inputs, selects, textareas in light mode */
 html.light input,
 html.light textarea,
 html.light select {
   background-color: #ffffff !important;
-  border-color: #cbd5e1 !important;
-  color: #0f172a !important;
+  border-color: #e2e8f0 !important;
+  color: #09090b !important;
 }
 
-html.light select option {
-  background-color: #ffffff;
-  color: #0f172a;
-}
-
-html.dark select option {
-  background-color: #0f172a;
-  color: #f8fafc;
+html.light input:focus,
+html.light textarea:focus,
+html.light select:focus {
+  border-color: #047857 !important;
+  box-shadow: 0 0 0 3px rgba(4, 120, 87, 0.1) !important;
 }
 
 html.light input::placeholder,
 html.light textarea::placeholder {
-  color: #94a3b8 !important;
+  color: #9ca3af !important;
 }
 
-/* Style active filters/tabs in light mode */
+/* Active filters/tabs in light mode */
 html.light .bg-slate-800\/60 {
   background-color: #f1f5f9 !important;
-  color: #0f172a !important;
+  color: #09090b !important;
 }
 
-/* ── Light mode overrides for verifications status badges ── */
-html.light .text-emerald-400 {
-  color: #047857 !important;
-}
+/* ── Light mode status badges & semantic surfaces ── */
+html.light .text-emerald-400 { color: #047857 !important; }
+html.light .bg-emerald-950\/50,
+html.light .bg-emerald-950\/20 { background-color: #ecfdf5 !important; }
+html.light .border-emerald-900\/50 { border-color: #a7f3d0 !important; }
+html.light .text-emerald-100 { color: #047857 !important; }
 
-html.light .bg-emerald-950\/50 {
-  background-color: #ecfdf5 !important;
-}
+html.light .text-amber-400 { color: #047857 !important; }
+html.light .bg-amber-950\/50,
+html.light .bg-amber-950\/20 { background-color: #ecfdf5 !important; }
+html.light .border-amber-900\/50 { border-color: #a7f3d0 !important; }
+html.light .text-amber-100 { color: #065f46 !important; }
 
-html.light .border-emerald-900\/50 {
-  border-color: #a7f3d0 !important;
-}
+html.light .text-red-400 { color: #b91c1c !important; }
+html.light .bg-red-950\/50,
+html.light .bg-red-950\/20 { background-color: #fef2f2 !important; }
+html.light .border-red-900\/50 { border-color: #fecaca !important; }
+html.light .text-red-100 { color: #b91c1c !important; }
 
-html.light .text-amber-400 {
-  color: #b45309 !important;
-}
+html.light .bg-slate-950\/40,
+html.light .bg-slate-900\/40 { background-color: #f8fafc !important; }
 
-html.light .bg-amber-950\/50 {
-  background-color: #fef3c7 !important;
-}
+html.light .text-slate-300 { color: #374151 !important; }
 
-html.light .border-amber-900\/50 {
-  border-color: #fde68a !important;
-}
+html.light .bg-blue-950\/20 { background-color: #eff6ff !important; }
+html.light .border-blue-900\/50 { border-color: #bfdbfe !important; }
+html.light .text-blue-100 { color: #1d4ed8 !important; }
 
-html.light .text-red-400 {
-  color: #b91c1c !important;
-}
+html.light .bg-rose-950\/20 { background-color: #fff1f2 !important; }
+html.light .border-rose-900\/50 { border-color: #fecdd3 !important; }
+html.light .text-rose-100 { color: #be123c !important; }
 
-html.light .bg-red-950\/50 {
-  background-color: #fee2e2 !important;
-}
+html.light .bg-teal-950\/20 { background-color: #f0fdfa !important; }
+html.light .border-teal-900\/50 { border-color: #99f6e4 !important; }
+html.light .text-teal-100 { color: #0f766e !important; }
 
-html.light .border-red-900\/50 {
-  border-color: #fca5a5 !important;
-}
+html.light .bg-orange-950\/20 { background-color: #fff7ed !important; }
+html.light .border-orange-900\/50 { border-color: #fed7aa !important; }
+html.light .text-orange-100 { color: #c2410c !important; }
 
-/* ── Light mode overrides for Dashboard KPI Cards ── */
-html.light .bg-emerald-950\/20 {
-  background-color: #ecfdf5 !important;
-}
-
-html.light .border-emerald-900\/50 {
-  border-color: #a7f3d0 !important;
-}
-
-html.light .text-emerald-100 {
-  color: #047857 !important;
-}
-
-html.light .bg-amber-950\/20 {
-  background-color: #fffbeb !important;
-}
-
-html.light .border-amber-900\/50 {
-  border-color: #fde68a !important;
-}
-
-html.light .text-amber-100 {
-  color: #b45309 !important;
-}
-
-html.light .bg-red-950\/20 {
-  background-color: #fef2f2 !important;
-}
-
-html.light .border-red-900\/50 {
-  border-color: #fca5a5 !important;
-}
-
-html.light .text-red-100 {
-  color: #b91c1c !important;
-}
-
-html.light .bg-slate-950\/40 {
-  background-color: rgba(15, 23, 42, 0.05) !important;
-}
-
-html.light .bg-slate-900\/40 {
-  background-color: rgba(15, 23, 42, 0.05) !important;
-}
-
-html.light .text-slate-300 {
-  color: #334155 !important;
-}
-
-html.light .bg-blue-950\/20 {
-  background-color: #eff6ff !important;
-}
-
-html.light .border-blue-900\/50 {
-  border-color: #bfdbfe !important;
-}
-
-html.light .text-blue-100 {
-  color: #1d4ed8 !important;
-}
-
-html.light .bg-rose-950\/20 {
-  background-color: #fff1f2 !important;
-}
-
-html.light .border-rose-900\/50 {
-  border-color: #fecdd3 !important;
-}
-
-html.light .text-rose-100 {
-  color: #be123c !important;
-}
-
-html.light .bg-teal-950\/20 {
-  background-color: #f0fdfa !important;
-}
-
-html.light .border-teal-900\/50 {
-  border-color: #99f6e4 !important;
-}
-
-html.light .text-teal-100 {
-  color: #0f766e !important;
-}
-
-html.light .bg-orange-950\/20 {
-  background-color: #fff7ed !important;
-}
-
-html.light .border-orange-900\/50 {
-  border-color: #fed7aa !important;
-}
-
-html.light .text-orange-100 {
-  color: #c2410c !important;
-}
-
-/* recharts tooltip styling in light mode */
+/* Recharts tooltip styling in light mode */
 html.light .recharts-default-tooltip {
   background-color: #ffffff !important;
-  border-color: #e2e8f0 !important;
-  box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.05), 0 2px 4px -2px rgb(0 0 0 / 0.05) !important;
+  border: 1px solid #e5e7eb !important;
+  border-radius: 12px !important;
+  box-shadow: 0 12px 28px -8px rgba(15, 23, 42, 0.14) !important;
 }
 
 html.light .recharts-default-tooltip .recharts-tooltip-item,
 html.light .recharts-default-tooltip .recharts-tooltip-label {
-  color: #0f172a !important;
+  color: #09090b !important;
 }
 
-/* Leaflet Dark Enterprise Theme Overrides */
+/* Leaflet Enterprise Theme Overrides */
 .leaflet-container {
-  background-color: #020617 !important;
+  background-color: #0b1120 !important;
   font-family: inherit !important;
 }
 
 .leaflet-tooltip.bg-slate-900\/95,
 .leaflet-tooltip {
-  background: rgba(15, 23, 42, 0.95) !important;
-  border: 1px solid rgba(51, 65, 85, 0.8) !important;
-  border-radius: 8px !important;
+  background: rgba(13, 19, 34, 0.96) !important;
+  border: 1px solid rgba(51, 65, 85, 0.7) !important;
+  border-radius: 10px !important;
   color: #f8fafc !important;
-  box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.6) !important;
+  box-shadow: 0 14px 32px -8px rgba(0, 0, 0, 0.55) !important;
   backdrop-filter: blur(8px) !important;
 }
 
@@ -345,18 +286,76 @@ html.light .recharts-default-tooltip .recharts-tooltip-label {
 .leaflet-tooltip-bottom:before,
 .leaflet-tooltip-left:before,
 .leaflet-tooltip-right:before {
-  border-top-color: rgba(15, 23, 42, 0.95) !important;
-  border-bottom-color: rgba(15, 23, 42, 0.95) !important;
+  border-top-color: rgba(13, 19, 34, 0.96) !important;
+  border-bottom-color: rgba(13, 19, 34, 0.96) !important;
 }
 
 .leaflet-control-attribution {
-  background: rgba(2, 6, 23, 0.75) !important;
+  background: rgba(7, 11, 20, 0.75) !important;
   color: #64748b !important;
   font-size: 10px !important;
   backdrop-filter: blur(4px) !important;
   border-top-left-radius: 6px !important;
 }
 
+/* ── Branded Logo Spinner & Toast Animations ── */
+@keyframes dvlaLogoOrbit {
+  0% { transform: rotate(0deg); }
+  100% { transform: rotate(360deg); }
+}
+
+@keyframes dvlaLogoCounter {
+  0% { transform: rotate(360deg); }
+  100% { transform: rotate(0deg); }
+}
+
+@keyframes dvlaLogoHalo {
+  0%, 100% { opacity: 0.45; transform: scale(0.94); }
+  50% { opacity: 0.9; transform: scale(1.08); }
+}
+
+@keyframes dvlaLogoFloat {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.04); }
+}
+
+@keyframes dvlaToastEnter {
+  0% { opacity: 0; transform: translateY(-10px) scale(0.96); }
+  100% { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes dvlaToastProgress {
+  0% { transform: scaleX(1); transform-origin: left; }
+  100% { transform: scaleX(0); transform-origin: left; }
+}
+
+.dvla-logo-orbit {
+  animation: dvlaLogoOrbit 1.15s cubic-bezier(0.55, 0.15, 0.45, 0.85) infinite;
+}
+
+.dvla-logo-counter {
+  animation: dvlaLogoCounter 3.2s linear infinite;
+}
+
+.dvla-logo-halo {
+  animation: dvlaLogoHalo 2s ease-in-out infinite;
+}
+
+.dvla-logo-float {
+  animation: dvlaLogoFloat 2s ease-in-out infinite;
+}
+
+.dvla-toast-enter {
+  animation: dvlaToastEnter 0.24s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.dvla-toast-progress {
+  animation-name: dvlaToastProgress;
+  animation-timing-function: linear;
+  animation-fill-mode: forwards;
+}
+
+
 .leaflet-control-attribution a {
   color: #94a3b8 !important;
-}
+}

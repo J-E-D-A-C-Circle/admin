@@ -27,10 +27,20 @@ import {
   FileText,
 } from 'lucide-react';
 import Link from 'next/link';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
+import { LogoSpinner } from '@/components/ui/logo-spinner';
+import { useToast } from '@/components/ui/toast';
 
 export default function AssetDetailPage() {
   const params = useParams();
   const router = useRouter();
+  const toast = useToast();
   const id = params.id as string;
 
   const [asset, setAsset] = useState<any>(null);
@@ -92,11 +102,8 @@ export default function AssetDetailPage() {
 
   if (loading) {
     return (
-      <div className="flex h-screen items-center justify-center bg-slate-950 text-white">
-        <div className="text-center space-y-4">
-          <Loader2 className="w-10 h-10 animate-spin text-amber-500 mx-auto" />
-          <p className="text-sm text-slate-400 font-medium">Loading asset lifecycle data...</p>
-        </div>
+      <div className="flex h-[70vh] items-center justify-center">
+        <LogoSpinner size="lg" label="Loading asset lifecycle data..." />
       </div>
     );
   }
@@ -572,16 +579,20 @@ export default function AssetDetailPage() {
                 </p>
               </div>
               <div className="flex items-center space-x-2">
-                <select
+                <Select
                   value={docType}
-                  onChange={(e) => setDocType(e.target.value as 'Photo' | 'Invoice' | 'Warranty' | 'Other')}
-                  className="px-3 py-2 bg-slate-950 border border-slate-800 rounded-lg text-xs text-slate-200 focus:outline-none focus:border-amber-500"
+                  onValueChange={(val) => setDocType(val as 'Photo' | 'Invoice' | 'Warranty' | 'Other')}
                 >
-                  <option value="Photo">Photo</option>
-                  <option value="Invoice">Invoice / Receipt</option>
-                  <option value="Warranty">Warranty</option>
-                  <option value="Other">Other Document</option>
-                </select>
+                  <SelectTrigger className="w-[165px] h-9 text-xs">
+                    <SelectValue placeholder="Document Type" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="Photo">Photo</SelectItem>
+                    <SelectItem value="Invoice">Invoice / Receipt</SelectItem>
+                    <SelectItem value="Warranty">Warranty</SelectItem>
+                    <SelectItem value="Other">Other Document</SelectItem>
+                  </SelectContent>
+                </Select>
                 <label className="px-3.5 py-2 bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold rounded-lg text-xs flex items-center space-x-1.5 cursor-pointer transition-colors">
                   {uploadingDoc ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Upload className="w-3.5 h-3.5" />}
                   <span>{uploadingDoc ? 'Uploading...' : 'Upload File'}</span>
@@ -605,8 +616,11 @@ export default function AssetDetailPage() {
                         });
                         const refreshed = await api.getAssetAttachments(asset.assetId);
                         setAttachments(refreshed || []);
+                        toast.success(`"${file.name}" attached to asset.`, 'Attachment Uploaded');
                       } catch (err: unknown) {
-                        setAttachError(err instanceof Error ? err.message : 'Upload failed');
+                        const msg = err instanceof Error ? err.message : 'Upload failed';
+                        setAttachError(msg);
+                        toast.error(msg, 'Upload Failed');
                       } finally {
                         setUploadingDoc(false);
                         e.target.value = '';

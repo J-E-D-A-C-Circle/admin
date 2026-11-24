@@ -26,7 +26,7 @@ export const dispatchInputSchema = z.object({
     .max(50)
     .regex(/^[A-Za-z0-9\-_/]+$/, 'EMS tracking number may only contain letters, numbers, - _ /')
     .transform((v) => v.toUpperCase()),
-  purpose: z.enum(EMS_PURPOSES, { errorMap: () => ({ message: 'Select a purpose' }) }),
+  purpose: z.string().trim().min(2, 'Select a purpose').max(100),
   referenceNo: z.string().trim().min(1, 'Reference number is required').max(100),
   cost: z.coerce.number({ invalid_type_error: 'Cost must be a number' }).positive('Cost must be greater than zero').max(100000, 'Cost looks too high'),
   receipt: receiptSchema.nullable().optional(),

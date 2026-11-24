@@ -15,6 +15,13 @@ import {
 } from 'lucide-react';
 import { useFleet } from '@/context/FleetContext';
 import { Vehicle, MaintenanceLog, FuelLog, AssignmentLog } from '@/types/fleet';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 
 export default function LogsPage() {
   const { vehicles, maintenanceLogs, fuelLogs, assignmentLogs, stations } = useFleet();
@@ -88,31 +95,31 @@ export default function LogsPage() {
             
             <div className="filter-select-wrapper">
               <Filter style={{ height: '14px', width: '14px' }} />
-              <select 
-                className="form-select"
-                style={{ fontSize: '0.82rem', width: '140px', padding: '8px 12px' }}
-                value={statusFilter}
-                onChange={(e) => setStatusFilter(e.target.value)}
-              >
-                <option value="All">All Statuses</option>
-                <option value="Active">Active</option>
-                <option value="In Service">In Service</option>
-                <option value="Maintenance">Maintenance</option>
-                <option value="Out of Service">Out of Service</option>
-              </select>
+              <Select value={statusFilter} onValueChange={setStatusFilter}>
+                <SelectTrigger style={{ fontSize: '0.8rem', width: '155px' }}>
+                  <SelectValue placeholder="All Statuses" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="All">All Statuses</SelectItem>
+                  <SelectItem value="Active">Active</SelectItem>
+                  <SelectItem value="In Service">In Service</SelectItem>
+                  <SelectItem value="Maintenance">Maintenance</SelectItem>
+                  <SelectItem value="Out of Service">Out of Service</SelectItem>
+                </SelectContent>
+              </Select>
             </div>
 
-            <select 
-              className="form-select"
-              style={{ fontSize: '0.82rem', width: '180px', padding: '8px 12px' }}
-              value={stationFilter}
-              onChange={(e) => setStationFilter(e.target.value)}
-            >
-              <option value="All">All Stations Depot</option>
-              {stations.map(s => (
-                <option key={s.id} value={s.id}>{s.name}</option>
-              ))}
-            </select>
+            <Select value={stationFilter} onValueChange={setStationFilter}>
+              <SelectTrigger style={{ fontSize: '0.8rem', width: '195px' }}>
+                <SelectValue placeholder="All Stations Depot" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="All">All Stations Depot</SelectItem>
+                {stations.map(s => (
+                  <SelectItem key={s.id} value={s.id}>{s.name}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </div>
         </div>
 
