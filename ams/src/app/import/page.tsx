@@ -27,8 +27,8 @@ export default function ImportPage() {
   const downloadTemplate = () => {
     const csvContent =
       'assetId,name,category,subcategory,brand,model,serialNumber,description,region,station,department,assignedEmployeeId,status,acquisitionDate\n' +
-      'DVLA-LAP-9092,HP ProBook 450 G8,Computers,Laptops,HP,ProBook,SER998811,,Greater Accra,Accra Main,ICT,,Active,2026-01-15\n' +
-      'DVLA-PRN-1011,HP LaserJet Pro,Printers,Laser Printers,HP,LaserJet,SER443322,,Greater Accra,Accra Main,Human Resource,,Active,2026-02-10\n';
+      ',HP ProBook 450 G8,IT Equipment,Laptop,HP,ProBook 450 G8,SER998811,,Greater Accra,DVLA National Head Office,IT & Technical Support,,Active,2026-01-15\n' +
+      'DVLA/GAR-37/IT/PRI/001/26,HP LaserJet Pro,IT Equipment,Printer,HP,LaserJet Pro,SER443322,,Greater Accra,Accra Main (37),Administration,,Active,2026-02-10\n';
 
     const blob = new Blob([csvContent], { type: 'text/csv' });
     const url = URL.createObjectURL(blob);

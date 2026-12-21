@@ -5,31 +5,14 @@ import { createPortal } from 'react-dom';
 import { useRouter } from 'next/navigation';
 import { Html5Qrcode } from 'html5-qrcode';
 import { QrCode, X, Camera, AlertCircle, ArrowRight } from 'lucide-react';
+import { extractAssetIdFromQr } from '@/lib/asset-id-format';
 
 interface QrScannerModalProps {
   open: boolean;
   onClose: () => void;
 }
 
-function extractAssetId(decodedText: string): string | null {
-  const trimmed = decodedText.trim();
-  if (!trimmed) return null;
-
-  try {
-    if (trimmed.startsWith('http://') || trimmed.startsWith('https://')) {
-      const url = new URL(trimmed);
-      const match = url.pathname.match(/\/assets\/([^/?#]+)/i);
-      if (match?.[1]) return decodeURIComponent(match[1]);
-    }
-  } catch {
-    // Fallback to path/raw ID parsing
-  }
-
-  const pathMatch = trimmed.match(/\/assets\/([^/?#]+)/i);
-  if (pathMatch?.[1]) return decodeURIComponent(pathMatch[1]);
-
-  return trimmed;
-}
+const extractAssetId = extractAssetIdFromQr;
 
 export function QrScannerModal({ open, onClose }: QrScannerModalProps) {
   const router = useRouter();
@@ -159,7 +142,7 @@ export function QrScannerModal({ open, onClose }: QrScannerModalProps) {
                 type="text"
                 value={manualId}
                 onChange={(e) => setManualId(e.target.value)}
-                placeholder="e.g. DVLA-IT-000001"
+                placeholder="e.g. DVLA/HQ/IT/LAP/001/26"
                 className="flex-1 px-3 py-2 bg-slate-950 border border-slate-800 rounded-lg text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-amber-500 font-mono"
               />
               <button

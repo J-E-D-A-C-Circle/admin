@@ -87,12 +87,12 @@ export const api = {
   },
 
   async getAsset(id: string): Promise<any> {
-    const res = await fetch(`${BASE_URL}/assets/${id}`, { headers: getHeaders() });
+    const res = await fetch(`${BASE_URL}/assets/${encodeURIComponent(id)}`, { headers: getHeaders() });
     return handleResponse(res);
   },
 
   async getAssetHistory(id: string): Promise<any[]> {
-    const res = await fetch(`${BASE_URL}/assets/${id}/history`, { headers: getHeaders() });
+    const res = await fetch(`${BASE_URL}/assets/${encodeURIComponent(id)}/history`, { headers: getHeaders() });
     return handleResponse(res);
   },
 
@@ -106,7 +106,7 @@ export const api = {
   },
 
   async updateAsset(id: string, payload: any): Promise<any> {
-    const res = await fetch(`${BASE_URL}/assets/${id}`, {
+    const res = await fetch(`${BASE_URL}/assets/${encodeURIComponent(id)}`, {
       method: 'PUT',
       headers: getHeaders(),
       body: JSON.stringify(payload),
@@ -124,7 +124,7 @@ export const api = {
   },
 
   async deleteAsset(id: string): Promise<{ success: boolean; message: string }> {
-    const res = await fetch(`${BASE_URL}/assets/${id}`, {
+    const res = await fetch(`${BASE_URL}/assets/${encodeURIComponent(id)}`, {
       method: 'DELETE',
       headers: getHeaders(),
     });
@@ -165,14 +165,6 @@ export const api = {
       method: 'POST',
       headers: getHeaders(),
       body: JSON.stringify(data),
-    });
-    return handleResponse(res);
-  },
-  async approveTransfer(id: number, signatureDataUrl: string) {
-    const res = await fetch(`${BASE_URL}/transfers/${id}/approve`, {
-      method: 'POST',
-      headers: getHeaders(),
-      body: JSON.stringify({ signatureDataUrl }),
     });
     return handleResponse(res);
   },
@@ -437,7 +429,7 @@ export const api = {
 
   // Disposal
   async disposeAsset(id: string, payload: any): Promise<any> {
-    const res = await fetch(`${BASE_URL}/assets/${id}/dispose`, {
+    const res = await fetch(`${BASE_URL}/assets/${encodeURIComponent(id)}/dispose`, {
       method: 'POST',
       headers: getHeaders(),
       body: JSON.stringify(payload),
@@ -447,12 +439,12 @@ export const api = {
 
   // Maintenance
   async getAssetMaintenance(id: string): Promise<any[]> {
-    const res = await fetch(`${BASE_URL}/assets/${id}/maintenance`, { headers: getHeaders() });
+    const res = await fetch(`${BASE_URL}/assets/${encodeURIComponent(id)}/maintenance`, { headers: getHeaders() });
     return handleResponse(res);
   },
 
   async createAssetMaintenance(id: string, payload: any): Promise<any> {
-    const res = await fetch(`${BASE_URL}/assets/${id}/maintenance`, {
+    const res = await fetch(`${BASE_URL}/assets/${encodeURIComponent(id)}/maintenance`, {
       method: 'POST',
       headers: getHeaders(),
       body: JSON.stringify(payload),

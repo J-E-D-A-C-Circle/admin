@@ -5,6 +5,21 @@ export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
 }
 
+export function decodeAssetIdParam(raw: string | null | undefined): string {
+  let value = (raw ?? '').trim();
+  for (let i = 0; i < 2; i++) {
+    if (!/%[0-9A-Fa-f]{2}/.test(value)) break;
+    try {
+      const decoded = decodeURIComponent(value);
+      if (decoded === value) break;
+      value = decoded;
+    } catch {
+      break;
+    }
+  }
+  return value;
+}
+
 export function formatDate(date: string | Date | null | undefined): string {
   if (!date) return 'N/A';
   const d = new Date(date);

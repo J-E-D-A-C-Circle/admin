@@ -3,13 +3,15 @@ import { db } from '@/db';
 import { assetHistory, users } from '@/db/schema';
 import { eq, desc } from 'drizzle-orm';
 import { verifyAuth, unauthorizedResponse } from '@/lib/auth-helper';
+import { decodeAssetIdParam } from '@/lib/utils';
 
 export async function GET(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
     const caller = verifyAuth(req);
     if (!caller) return unauthorizedResponse();
 
-    const { id: assetId } = await params;
+    const { id: rawAssetId } = await params;
+    const assetId = decodeAssetIdParam(rawAssetId);
 
     const history = await db
       .select({

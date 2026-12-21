@@ -6,6 +6,7 @@ import { eq, desc, and } from 'drizzle-orm';
 import { verifyAuth, unauthorizedResponse, forbiddenResponse } from '@/lib/auth-helper';
 import { logAudit } from '@/lib/audit-helper';
 import { ensureSchema } from '@/lib/ensureSchema';
+import { decodeAssetIdParam } from '@/lib/utils';
 
 const createAttachmentSchema = z.object({
   fileName: z.string().min(1).max(255),
@@ -23,7 +24,8 @@ export async function GET(
     const caller = verifyAuth(req);
     if (!caller) return unauthorizedResponse();
 
-    const { id: assetId } = await params;
+    const { id: rawAssetId } = await params;
+    const assetId = decodeAssetIdParam(rawAssetId);
 
     const rows = await db
       .select({
@@ -61,7 +63,8 @@ export async function POST(
       return forbiddenResponse('Only Super Admins and Asset Officers can upload asset attachments');
     }
 
-    const { id: assetId } = await params;
+    const { id: rawAssetId } = await params;
+    const assetId = decodeAssetIdParam(rawAssetId);
     const [asset] = await db.select({ assetId: assets.assetId }).from(assets).where(eq(assets.assetId, assetId)).limit(1);
     if (!asset) {
       return NextResponse.json({ message: 'Asset not found' }, { status: 404 });
@@ -103,7 +106,8 @@ export async function DELETE(
       return forbiddenResponse('Only Super Admins and Asset Officers can remove asset attachments');
     }
 
-    const { id: assetId } = await params;
+    const { id: rawAssetId } = await params;
+    const assetId = decodeAssetIdParam(rawAssetId);
     const { searchParams } = new URL(req.url);
     const attachmentId = Number.parseInt(searchParams.get('attachmentId') || '', 10);
     if (!Number.isFinite(attachmentId) || attachmentId <= 0) {

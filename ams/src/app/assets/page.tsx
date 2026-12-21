@@ -767,7 +767,7 @@ export default function AssetsPage() {
               >
                 <div 
                   className="p-3 cursor-pointer hover:bg-slate-800/30 transition-colors"
-                  onClick={() => router.push(`/assets/${asset.assetId}`)}
+                  onClick={() => router.push(`/assets/${encodeURIComponent(asset.assetId)}`)}
                 >
                   <div className="flex justify-between items-start mb-2.5 gap-2">
                     <div className="flex space-x-3 items-center flex-1 min-w-0">
@@ -819,7 +819,7 @@ export default function AssetsPage() {
                     <button onClick={() => openDrawer(asset.assetId)} className="p-1.5 text-slate-400 hover:text-white rounded-md hover:bg-slate-800 transition-colors">
                       <Eye className="w-4 h-4" />
                     </button>
-                    <button onClick={() => window.open(`/assets/${asset.assetId}/label`, '_blank')} className="p-1.5 text-slate-400 hover:text-amber-500 rounded-md hover:bg-slate-800 transition-colors">
+                    <button onClick={() => window.open(`/assets/${encodeURIComponent(asset.assetId)}/label`, '_blank')} className="p-1.5 text-slate-400 hover:text-amber-500 rounded-md hover:bg-slate-800 transition-colors">
                       <QrCode className="w-4 h-4" />
                     </button>
                     {(userRole === 'Super Admin' || userRole === 'Asset Officer') && (
@@ -874,7 +874,7 @@ export default function AssetsPage() {
                       className={`hover:bg-slate-800/40 transition-colors cursor-pointer ${
                         selectedIds.includes(asset.assetId) ? 'bg-amber-500/5' : ''
                       }`}
-                      onClick={() => router.push(`/assets/${asset.assetId}`)}
+                      onClick={() => router.push(`/assets/${encodeURIComponent(asset.assetId)}`)}
                     >
                       <td className="py-3.5 px-3 text-center" onClick={(e) => e.stopPropagation()}>
                         <button
@@ -921,7 +921,7 @@ export default function AssetsPage() {
                           </button>
 
                           <button
-                            onClick={() => window.open(`/assets/${asset.assetId}/label`, '_blank')}
+                            onClick={() => window.open(`/assets/${encodeURIComponent(asset.assetId)}/label`, '_blank')}
                             title="Print QR Label"
                             className="p-1 text-slate-400 hover:text-amber-500 rounded hover:bg-slate-800 transition-colors"
                           >
@@ -1050,7 +1050,7 @@ export default function AssetsPage() {
                   <Button
                     variant="outline"
                     size="sm"
-                    onClick={() => window.open(`/assets/${drawerAsset.assetId}/label`, '_blank')}
+                    onClick={() => window.open(`/assets/${encodeURIComponent(drawerAsset.assetId)}/label`, '_blank')}
                     title="Print QR Label"
                     className="h-8 text-xs font-semibold flex items-center space-x-1.5"
                   >

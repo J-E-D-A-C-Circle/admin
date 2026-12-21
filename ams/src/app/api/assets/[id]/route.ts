@@ -6,6 +6,7 @@ import { eq, and } from 'drizzle-orm';
 import { verifyAuth, getScopeWhere, unauthorizedResponse, forbiddenResponse } from '@/lib/auth-helper';
 import { logAudit } from '@/lib/audit-helper';
 import { ensureSchema } from '@/lib/ensureSchema';
+import { decodeAssetIdParam } from '@/lib/utils';
 
 const updateAssetSchema = z.object({
   name: z.string().min(1),
@@ -27,7 +28,8 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
     const caller = verifyAuth(req);
     if (!caller) return unauthorizedResponse();
 
-    const { id: assetId } = await params;
+    const { id: rawAssetId } = await params;
+    const assetId = decodeAssetIdParam(rawAssetId);
 
     // Scoping check
     const scope = getScopeWhere(caller);
@@ -97,7 +99,8 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
       return forbiddenResponse('Permission denied to update assets');
     }
 
-    const { id: assetId } = await params;
+    const { id: rawAssetId } = await params;
+    const assetId = decodeAssetIdParam(rawAssetId);
     const body = await req.json();
     const parsed = updateAssetSchema.safeParse(body);
     if (!parsed.success) {
@@ -239,7 +242,8 @@ export async function DELETE(req: NextRequest, { params }: { params: Promise<{ i
       return forbiddenResponse('Only Super Admins can delete assets');
     }
 
-    const { id: assetId } = await params;
+    const { id: rawAssetId } = await params;
+    const assetId = decodeAssetIdParam(rawAssetId);
 
     // Fetch existing asset
     const [existing] = await db.select().from(assets).where(eq(assets.assetId, assetId)).limit(1);

@@ -150,7 +150,7 @@ export default function PrintLabelsPage() {
           >
             {pageAssets.map((asset) => {
               const detailsUrl = typeof window !== 'undefined'
-                ? `${window.location.origin}/assets/${asset.assetId}`
+                ? `${window.location.origin}/assets/${encodeURIComponent(asset.assetId)}`
                 : asset.assetId;
 
               return (
@@ -191,7 +191,7 @@ export default function PrintLabelsPage() {
                     {/* Metadata details */}
                     <div className="flex-1 min-w-0 space-y-1 self-center">
                       <div>
-                        <p className="text-[9px] font-mono font-black text-[#0f172a] leading-none tracking-tight">{asset.assetId}</p>
+                        <p className="text-[8px] font-mono font-black text-[#0f172a] leading-tight tracking-tight break-all">{asset.assetId}</p>
                       </div>
                       <div className="space-y-0.5">
                         <p className="text-[8px] font-bold text-[#0f172a] truncate leading-none" title={asset.name}>

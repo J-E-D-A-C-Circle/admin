@@ -2,7 +2,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/db';
 import { assets, assetHistory, auditLogs } from '@/db/schema';
 import { verifyAuth } from '@/lib/auth-helper';
-import { eq, inArray } from 'drizzle-orm';
+import { generateAssetId } from '@/lib/asset-id';
+import { inArray } from 'drizzle-orm';
 
 export async function POST(req: NextRequest) {
   try {
@@ -31,15 +32,41 @@ export async function POST(req: NextRequest) {
     ]);
 
     // Create lookup maps
-    const categoryMap = new Map(categories.map((c) => [c.name.toLowerCase(), c.id]));
-    const subcategoryMap = new Map(subcategories.map((s) => [`${s.categoryId}-${s.name.toLowerCase()}`, s.id]));
+    const categoryMap = new Map(categories.map((c) => [c.name.toLowerCase(), c]));
+    const subcategoryMap = new Map(subcategories.map((s) => [`${s.categoryId}-${s.name.toLowerCase()}`, s]));
     const regionMap = new Map(regions.map((r) => [r.name.toLowerCase(), r.id]));
-    const stationMap = new Map(stations.map((s) => [`${s.regionId}-${s.name.toLowerCase()}`, s.id]));
+    const stationMap = new Map(stations.map((s) => [`${s.regionId}-${s.name.toLowerCase()}`, s]));
     const departmentMap = new Map(departments.map((d) => [d.name.toLowerCase(), d.id]));
     const employeeMap = new Map(employees.map((e) => [e.employeeId.toLowerCase(), e.id]));
 
     const errors: string[] = [];
-    const validAssets: any[] = [];
+    type ValidImportAsset = {
+      providedAssetId: string | null;
+      idMeta: {
+        stationCode: string | null;
+        stationName: string;
+        categoryCode: string;
+        categoryName: string;
+        subcategoryCode: string;
+        subcategoryName: string;
+      };
+      name: string;
+      categoryId: number;
+      subcategoryId: number;
+      brand: string | null;
+      model: string | null;
+      serialNumber: string;
+      licensePlate: string | null;
+      engineNumber: string | null;
+      description: string | null;
+      regionId: number;
+      stationId: number;
+      departmentId: number;
+      assignedEmployeeId: number | null;
+      status: 'Active' | 'Under_Maintenance' | 'Damaged' | 'Obsolete' | 'Auctioned';
+      acquisitionDate: Date;
+    };
+    const validAssets: ValidImportAsset[] = [];
 
     // Pre-fetch existing serial numbers and asset IDs to check for duplicates
     const serialNumbersToCheck = items.map((item) => item.serialNumber).filter(Boolean);
@@ -98,14 +125,14 @@ export async function POST(req: NextRequest) {
       }
 
       // Resolve IDs
-      const catId = categoryMap.get(row.category.toLowerCase());
-      if (!catId) {
+      const cat = categoryMap.get(row.category.toLowerCase());
+      if (!cat) {
         errors.push(`Row ${rowNum}: Category "${row.category}" not found`);
         continue;
       }
 
-      const subcatId = subcategoryMap.get(`${catId}-${row.subcategory.toLowerCase()}`);
-      if (!subcatId) {
+      const subcat = subcategoryMap.get(`${cat.id}-${row.subcategory.toLowerCase()}`);
+      if (!subcat) {
         errors.push(`Row ${rowNum}: Subcategory "${row.subcategory}" not found for category "${row.category}"`);
         continue;
       }
@@ -116,8 +143,8 @@ export async function POST(req: NextRequest) {
         continue;
       }
 
-      const statId = stationMap.get(`${regId}-${row.station.toLowerCase()}`);
-      if (!statId) {
+      const stat = stationMap.get(`${regId}-${row.station.toLowerCase()}`);
+      if (!stat) {
         errors.push(`Row ${rowNum}: Station "${row.station}" not found in region "${row.region}"`);
         continue;
       }
@@ -147,14 +174,19 @@ export async function POST(req: NextRequest) {
         }
       }
 
-      // Determine asset ID (if not provided, we will generate it later)
-      const assetId = row.assetId || `DVLA-${row.category.substring(0, 3).toUpperCase()}-${Math.floor(100000 + Math.random() * 900000)}`;
-
       validAssets.push({
-        assetId,
+        providedAssetId: row.assetId ? String(row.assetId).trim() : null,
+        idMeta: {
+          stationCode: stat.code,
+          stationName: stat.name,
+          categoryCode: cat.code,
+          categoryName: cat.name,
+          subcategoryCode: subcat.code,
+          subcategoryName: subcat.name,
+        },
         name: row.name,
-        categoryId: catId,
-        subcategoryId: subcatId,
+        categoryId: cat.id,
+        subcategoryId: subcat.id,
         brand: row.brand || null,
         model: row.model || null,
         serialNumber: row.serialNumber,
@@ -162,7 +194,7 @@ export async function POST(req: NextRequest) {
         engineNumber: row.engineNumber || null,
         description: row.description || null,
         regionId: regId,
-        stationId: statId,
+        stationId: stat.id,
         departmentId: deptId,
         assignedEmployeeId: empId,
         status: row.status || 'Active',
@@ -176,12 +208,21 @@ export async function POST(req: NextRequest) {
 
     // Insert all assets in a transaction
     await db.transaction(async (tx) => {
-      for (const asset of validAssets) {
-        await tx.insert(assets).values(asset);
+      for (const item of validAssets) {
+        const { providedAssetId, idMeta, ...assetValues } = item;
+        const assetId = providedAssetId || await generateAssetId(tx, {
+          ...idMeta,
+          acquisitionDate: assetValues.acquisitionDate,
+        });
+
+        await tx.insert(assets).values({
+          assetId,
+          ...assetValues,
+        });
 
         // Record history
         await tx.insert(assetHistory).values({
-          assetId: asset.assetId,
+          assetId,
           actionType: 'Created',
           description: 'Asset created via bulk import',
           userId: user.sub,
@@ -201,8 +242,9 @@ export async function POST(req: NextRequest) {
       message: `Successfully imported ${validAssets.length} assets.`,
       count: validAssets.length,
     });
-  } catch (err: any) {
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : 'Internal server error';
     console.error('Import error:', err);
-    return NextResponse.json({ message: err.message || 'Internal server error' }, { status: 500 });
+    return NextResponse.json({ message }, { status: 500 });
   }
 }

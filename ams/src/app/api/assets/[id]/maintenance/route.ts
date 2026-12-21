@@ -4,6 +4,7 @@ import { db } from '@/db';
 import { assets, maintenanceSchedules, assetHistory, auditLogs, users } from '@/db/schema';
 import { eq, desc } from 'drizzle-orm';
 import { verifyAuth, unauthorizedResponse, forbiddenResponse } from '@/lib/auth-helper';
+import { decodeAssetIdParam } from '@/lib/utils';
 
 const createMaintenanceSchema = z.object({
   serviceType: z.enum(['Routine', 'Major', 'Emergency']),
@@ -19,7 +20,8 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
     const caller = verifyAuth(req);
     if (!caller) return unauthorizedResponse();
 
-    const { id: assetId } = await params;
+    const { id: rawAssetId } = await params;
+    const assetId = decodeAssetIdParam(rawAssetId);
 
     // Verify asset exists
     const [asset] = await db.select().from(assets).where(eq(assets.assetId, assetId)).limit(1);
@@ -59,7 +61,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       return forbiddenResponse('Permission denied to log maintenance');
     }
 
-    const { id: assetId } = await params;
+    const { id: rawAssetId } = await params;
+    const assetId = decodeAssetIdParam(rawAssetId);
     const body = await req.json();
     const parsed = createMaintenanceSchema.safeParse(body);
     if (!parsed.success) {

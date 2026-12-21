@@ -4,7 +4,8 @@ import React, { useEffect, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { QRCodeSVG } from 'qrcode.react';
 import { api } from '@/lib/api';
-import { formatDate, calcDepreciation } from '@/lib/utils';
+
+import { formatDate, calcDepreciation, decodeAssetIdParam } from '@/lib/utils';
 import {
   ArrowLeft,
   Calendar,
@@ -41,7 +42,7 @@ export default function AssetDetailPage() {
   const params = useParams();
   const router = useRouter();
   const toast = useToast();
-  const id = params.id as string;
+  const id = decodeAssetIdParam(params.id as string);
 
   const [asset, setAsset] = useState<any>(null);
   const [history, setHistory] = useState<any[]>([]);
@@ -173,7 +174,7 @@ export default function AssetDetailPage() {
             </>
           )}
           <Link
-            href={`/assets/${asset.assetId}/label`}
+            href={`/assets/${encodeURIComponent(asset.assetId)}/label`}
             target="_blank"
             className="px-4 py-2 bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold rounded-lg transition-colors text-sm shadow-md flex items-center space-x-2"
           >
@@ -215,9 +216,9 @@ export default function AssetDetailPage() {
 
         {/* Small QR Code Preview */}
         <div className="flex-shrink-0 bg-white p-2.5 rounded-xl border border-slate-800 flex flex-col items-center justify-center self-start md:self-center shadow-md">
-          <Link href={`/assets/${asset.assetId}/label`} target="_blank" className="group flex flex-col items-center">
+          <Link href={`/assets/${encodeURIComponent(asset.assetId)}/label`} target="_blank" className="group flex flex-col items-center">
             <QRCodeSVG
-              value={typeof window !== 'undefined' ? `${window.location.origin}/assets/${asset.assetId}` : `/assets/${asset.assetId}`}
+              value={typeof window !== 'undefined' ? `${window.location.origin}/assets/${encodeURIComponent(asset.assetId)}` : `/assets/${encodeURIComponent(asset.assetId)}`}
               size={84}
               level="M"
               bgColor="#ffffff"
