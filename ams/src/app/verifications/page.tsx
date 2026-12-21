@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState, useRef } from 'react';
 import { api } from '@/lib/api';
+import { decodeAssetIdParam } from '@/lib/utils';
 import {
   Search, ClipboardCheck, Loader2, AlertCircle, CheckCircle2,
   X, ChevronLeft, ChevronRight, ShieldCheck, AlertTriangle, Skull,
@@ -121,6 +122,30 @@ export default function VerificationsPage() {
       const p = JSON.parse(u);
       setUserRole(p.role);
       setUserStationId(p.stationId);
+    }
+
+    if (typeof window !== 'undefined') {
+      const sp = new URLSearchParams(window.location.search);
+      const queryAssetId = sp.get('assetId');
+      if (queryAssetId) {
+        const decodedId = decodeAssetIdParam(queryAssetId);
+        api
+          .getAsset(decodedId)
+          .then((assetData) => {
+            setSelectedAsset(assetData);
+            setAssetSearch(assetData.assetId);
+            setForm((prev) => ({ ...prev, assetId: assetData.assetId }));
+            if (assetData.stationId) {
+              setSelectedStationId(String(assetData.stationId));
+            }
+            setShowModal(true);
+          })
+          .catch(() => {
+            setAssetSearch(decodedId);
+            setForm((prev) => ({ ...prev, assetId: decodedId }));
+            setShowModal(true);
+          });
+      }
     }
   }, []);
 

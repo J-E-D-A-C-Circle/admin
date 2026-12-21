@@ -91,6 +91,21 @@ export const api = {
     return handleResponse(res);
   },
 
+  async getPublicAsset(id: string): Promise<any> {
+    const res = await fetch(`${BASE_URL}/assets/${encodeURIComponent(id)}/public`);
+    if (!res.ok) {
+      let message = 'Asset not found';
+      try {
+        const body = await res.json();
+        if (body?.message) message = body.message;
+      } catch {
+        // ignore JSON parse errors
+      }
+      throw new Error(message);
+    }
+    return res.json();
+  },
+
   async getAssetHistory(id: string): Promise<any[]> {
     const res = await fetch(`${BASE_URL}/assets/${encodeURIComponent(id)}/history`, { headers: getHeaders() });
     return handleResponse(res);
