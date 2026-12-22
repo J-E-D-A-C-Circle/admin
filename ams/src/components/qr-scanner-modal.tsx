@@ -5,7 +5,7 @@ import { createPortal } from 'react-dom';
 import { useRouter } from 'next/navigation';
 import { Html5Qrcode } from 'html5-qrcode';
 import { QrCode, X, Camera, AlertCircle, ArrowRight } from 'lucide-react';
-import { extractAssetIdFromQr } from '@/lib/utils';
+import { extractAssetIdFromQr } from '@/lib/asset-id-format';
 
 interface QrScannerModalProps {
   open: boolean;
@@ -140,7 +140,7 @@ export function QrScannerModal({ open, onClose }: QrScannerModalProps) {
                 type="text"
                 value={manualId}
                 onChange={(e) => setManualId(e.target.value)}
-                placeholder="e.g. DVLA-IT-000001"
+                placeholder="e.g. DVLA/HQ/IT/LAP/001/26"
                 className="flex-1 px-3 py-2 bg-slate-950 border border-slate-800 rounded-lg text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-amber-500 font-mono"
               />
               <button

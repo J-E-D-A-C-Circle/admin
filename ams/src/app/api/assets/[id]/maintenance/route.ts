@@ -11,6 +11,7 @@ import {
   forbiddenResponse,
 } from '@/lib/auth-helper';
 import { ensureSchema } from '@/lib/ensureSchema';
+import { decodeAssetIdParam } from '@/lib/utils';
 
 const createMaintenanceSchema = z.object({
   serviceType: z.enum(['Routine', 'Major', 'Emergency']),
@@ -29,7 +30,8 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
     const caller = await verifyAuth(req);
     if (!caller) return unauthorizedResponse();
 
-    const { id: assetId } = await params;
+    const { id: rawAssetId } = await params;
+    const assetId = decodeAssetIdParam(rawAssetId);
 
     const [asset] = await db.select().from(assets).where(eq(assets.assetId, assetId)).limit(1);
     if (!asset) {
@@ -74,7 +76,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       return forbiddenResponse('Permission denied to log maintenance');
     }
 
-    const { id: assetId } = await params;
+    const { id: rawAssetId } = await params;
+    const assetId = decodeAssetIdParam(rawAssetId);
     const body = await req.json();
     const parsed = createMaintenanceSchema.safeParse(body);
     if (!parsed.success) {

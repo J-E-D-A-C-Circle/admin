@@ -2,7 +2,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/db';
 import { assets, assetHistory, auditLogs } from '@/db/schema';
 import { verifyAuth, isInCallerScope, extractClientIp } from '@/lib/auth-helper';
-import { inArray, or, like, sql } from 'drizzle-orm';
+import { generateAssetId } from '@/lib/asset-id';
+import { inArray, or } from 'drizzle-orm';
 import { ensureSchema } from '@/lib/ensureSchema';
 
 const VALID_STATUSES = new Set(['Active', 'Under_Maintenance', 'Damaged', 'Obsolete', 'Auctioned']);
@@ -43,19 +44,49 @@ export async function POST(req: NextRequest) {
       db.query.employees.findMany(),
     ]);
 
-    const categoryMap = new Map(categories.map((c) => [c.name.toLowerCase(), { id: c.id, code: c.code }]));
-    const subcategoryMap = new Map(subcategories.map((s) => [`${s.categoryId}-${s.name.toLowerCase()}`, s.id]));
+    const categoryMap = new Map(categories.map((c) => [c.name.toLowerCase(), c]));
+    const subcategoryMap = new Map(subcategories.map((s) => [`${s.categoryId}-${s.name.toLowerCase()}`, s]));
     const regionMap = new Map(regions.map((r) => [r.name.toLowerCase(), r.id]));
-    const stationMap = new Map(stations.map((s) => [`${s.regionId}-${s.name.toLowerCase()}`, s.id]));
+    const stationMap = new Map(stations.map((s) => [`${s.regionId}-${s.name.toLowerCase()}`, s]));
     const departmentMap = new Map(departments.map((d) => [d.name.toLowerCase(), d.id]));
     const employeeMap = new Map(employees.map((e) => [e.employeeId.toLowerCase(), e.id]));
 
     const errors: string[] = [];
-    const preparedRows: Array<{
+    type PreparedImportAsset = {
       explicitAssetId: string | null;
-      catCode: string;
-      payload: Record<string, any>;
-    }> = [];
+      idMeta: {
+        stationCode: string | null;
+        stationName: string;
+        categoryCode: string;
+        categoryName: string;
+        subcategoryCode: string;
+        subcategoryName: string;
+      };
+      payload: {
+        name: string;
+        categoryId: number;
+        subcategoryId: number;
+        brand: string | null;
+        model: string | null;
+        serialNumber: string;
+        licensePlate: string | null;
+        engineNumber: string | null;
+        purchaseValue: string | null;
+        description: string | null;
+        regionId: number;
+        stationId: number;
+        departmentId: number;
+        subLocation: string | null;
+        assignedEmployeeId: number | null;
+        status: 'Active' | 'Under_Maintenance' | 'Damaged' | 'Obsolete' | 'Auctioned';
+        acquisitionDate: Date;
+        warrantyExpiry: string | null;
+        insuranceExpiry: string | null;
+        roadworthyExpiry: string | null;
+        calibrationDueDate: string | null;
+      };
+    };
+    const preparedRows: PreparedImportAsset[] = [];
 
     const serialNumbersToCheck = items
       .map((item) => (item?.serialNumber ? String(item.serialNumber).trim() : ''))
@@ -123,7 +154,6 @@ export async function POST(req: NextRequest) {
         continue;
       }
 
-      // Check duplicates within CSV AND in database
       const serialLower = serialNumber.toLowerCase();
       if (seenCsvSerials.has(serialLower)) {
         errors.push(`Row ${rowNum}: Duplicate serial number "${serialNumber}" inside CSV`);
@@ -154,14 +184,14 @@ export async function POST(req: NextRequest) {
         }
       }
 
-      const catEntry = categoryMap.get(category.toLowerCase());
-      if (!catEntry) {
+      const cat = categoryMap.get(category.toLowerCase());
+      if (!cat) {
         errors.push(`Row ${rowNum}: Category "${category}" not found`);
         continue;
       }
 
-      const subcatId = subcategoryMap.get(`${catEntry.id}-${subcategory.toLowerCase()}`);
-      if (!subcatId) {
+      const subcat = subcategoryMap.get(`${cat.id}-${subcategory.toLowerCase()}`);
+      if (!subcat) {
         errors.push(`Row ${rowNum}: Subcategory "${subcategory}" not found for category "${category}"`);
         continue;
       }
@@ -172,13 +202,13 @@ export async function POST(req: NextRequest) {
         continue;
       }
 
-      const statId = stationMap.get(`${regId}-${station.toLowerCase()}`);
-      if (!statId) {
+      const stat = stationMap.get(`${regId}-${station.toLowerCase()}`);
+      if (!stat) {
         errors.push(`Row ${rowNum}: Station "${station}" not found in region "${region}"`);
         continue;
       }
 
-      if (!isInCallerScope(user, { regionId: regId, stationId: statId })) {
+      if (!isInCallerScope(user, { regionId: regId, stationId: stat.id })) {
         errors.push(`Row ${rowNum}: Location "${station}, ${region}" is outside your assigned region/station scope`);
         continue;
       }
@@ -200,7 +230,6 @@ export async function POST(req: NextRequest) {
         empId = emp;
       }
 
-      // Validate status
       const rawStatus = String(row.status || 'Active').trim().replace(/\s+/g, '_');
       if (!VALID_STATUSES.has(rawStatus)) {
         errors.push(
@@ -213,7 +242,6 @@ export async function POST(req: NextRequest) {
         continue;
       }
 
-      // Parse purchase value
       let normalizedPurchaseValue: string | null = null;
       if (row.purchaseValue !== undefined && row.purchaseValue !== null && String(row.purchaseValue).trim() !== '') {
         const cleanedPv = String(row.purchaseValue).replace(/[,GHS\s]/gi, '').trim();
@@ -225,7 +253,6 @@ export async function POST(req: NextRequest) {
         normalizedPurchaseValue = pvNum.toFixed(2);
       }
 
-      // Handle acquisition date
       let acqDate = new Date();
       if (row.acquisitionDate && String(row.acquisitionDate).trim()) {
         const parsedDate = new Date(String(row.acquisitionDate).trim());
@@ -240,11 +267,18 @@ export async function POST(req: NextRequest) {
 
       preparedRows.push({
         explicitAssetId: rawAssetId || null,
-        catCode: catEntry.code.trim().toUpperCase(),
+        idMeta: {
+          stationCode: stat.code,
+          stationName: stat.name,
+          categoryCode: cat.code,
+          categoryName: cat.name,
+          subcategoryCode: subcat.code,
+          subcategoryName: subcat.name,
+        },
         payload: {
           name,
-          categoryId: catEntry.id,
-          subcategoryId: subcatId,
+          categoryId: cat.id,
+          subcategoryId: subcat.id,
           brand: row.brand ? String(row.brand).trim() : null,
           model: row.model ? String(row.model).trim() : null,
           serialNumber,
@@ -253,7 +287,7 @@ export async function POST(req: NextRequest) {
           purchaseValue: normalizedPurchaseValue,
           description: row.description ? String(row.description).trim() : null,
           regionId: regId,
-          stationId: statId,
+          stationId: stat.id,
           departmentId: deptId,
           subLocation,
           assignedEmployeeId: empId,
@@ -272,38 +306,18 @@ export async function POST(req: NextRequest) {
     }
 
     await db.transaction(async (tx) => {
-      // Cache per-prefix max sequence inside transaction
-      const prefixMaxSeq = new Map<string, number>();
-
       for (const item of preparedRows) {
-        let assetId = item.explicitAssetId;
-        if (!assetId) {
-          const prefix = `DVLA-${item.catCode}-`;
-          let currentMax = prefixMaxSeq.get(prefix);
-          if (currentMax === undefined) {
-            const [maxRow] = await tx
-              .select({
-                maxSeq: sql<number>`COALESCE(MAX(CAST(SUBSTRING_INDEX(${assets.assetId}, '-', -1) AS UNSIGNED)), 0)`,
-              })
-              .from(assets)
-              .where(like(assets.assetId, `${prefix}%`));
-            currentMax = Number(maxRow?.maxSeq || 0);
-          }
-          let nextSeq = currentMax + 1;
-          let candidate = `${prefix}${String(nextSeq).padStart(6, '0')}`;
-          while (seenCsvIds.has(candidate.toLowerCase()) || existingIds.has(candidate.toLowerCase())) {
-            nextSeq++;
-            candidate = `${prefix}${String(nextSeq).padStart(6, '0')}`;
-          }
-          prefixMaxSeq.set(prefix, nextSeq);
-          seenCsvIds.add(candidate.toLowerCase());
-          assetId = candidate;
-        }
+        const assetId =
+          item.explicitAssetId ||
+          (await generateAssetId(tx, {
+            ...item.idMeta,
+            acquisitionDate: item.payload.acquisitionDate,
+          }));
 
         await tx.insert(assets).values({
           assetId,
           ...item.payload,
-        } as any);
+        });
 
         await tx.insert(assetHistory).values({
           assetId,
@@ -331,6 +345,7 @@ export async function POST(req: NextRequest) {
     if (code === 'ER_DUP_ENTRY') {
       return NextResponse.json({ message: 'Duplicate Asset ID or Serial Number detected during import.' }, { status: 409 });
     }
-    return NextResponse.json({ message: err.message || 'Internal server error' }, { status: 500 });
+    const message = err instanceof Error ? err.message : 'Internal server error';
+    return NextResponse.json({ message }, { status: 500 });
   }
 }

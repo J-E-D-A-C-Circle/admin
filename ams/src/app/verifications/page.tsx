@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState, useRef } from 'react';
 import { api } from '@/lib/api';
-import { extractAssetIdFromQr } from '@/lib/utils';
+import { extractAssetIdFromQr, decodeAssetIdParam } from '@/lib/utils';
 import {
   Search, ClipboardCheck, Loader2, AlertCircle, CheckCircle2,
   X, ChevronLeft, ChevronRight, ShieldCheck, AlertTriangle, Skull,
@@ -149,7 +149,7 @@ export default function VerificationsPage() {
     if (typeof window !== 'undefined') {
       const prefillId = new URLSearchParams(window.location.search).get('assetId');
       if (prefillId) {
-        void openVerifyForAsset(prefillId);
+        void openVerifyForAsset(decodeAssetIdParam(prefillId));
       }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps

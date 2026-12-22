@@ -4,6 +4,7 @@ import { db } from '@/db';
 import { assets, disposals, assetHistory, auditLogs } from '@/db/schema';
 import { eq } from 'drizzle-orm';
 import { verifyAuth, extractClientIp, unauthorizedResponse, forbiddenResponse } from '@/lib/auth-helper';
+import { decodeAssetIdParam } from '@/lib/utils';
 
 const disposeSchema = z.object({
   disposalMethod: z.enum(['Auction', 'Scrapped', 'Donated', 'Written_Off']),
@@ -18,7 +19,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     if (!caller) return unauthorizedResponse();
     if (caller.role !== 'Super Admin') return forbiddenResponse('Only Super Admins can dispose of assets');
 
-    const { id } = await params;
+    const { id: rawId } = await params;
+    const id = decodeAssetIdParam(rawId);
     const body = await req.json();
     const parsed = disposeSchema.safeParse(body);
     if (!parsed.success) {

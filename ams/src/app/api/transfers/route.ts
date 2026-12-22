@@ -152,9 +152,10 @@ export async function GET(req: NextRequest) {
     }));
 
     return NextResponse.json({ data, total: totalResult[0]?.value || 0, page, limit });
-  } catch (err: any) {
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : 'Unknown error';
     console.error('Fetch transfers error:', err);
-    return NextResponse.json({ message: 'Internal Server Error', error: err.message }, { status: 500 });
+    return NextResponse.json({ message: 'Internal Server Error', error: message }, { status: 500 });
   }
 }
 
@@ -282,8 +283,9 @@ export async function POST(req: NextRequest) {
     const auditRecord = `${assetId}: From [${fromSummary}] -> To [${toSummary}]`.slice(0, 255);
     await logAudit('Transferred Asset', caller.sub, req, auditRecord);
     return NextResponse.json({ transferId: result.transferId, success: true }, { status: 201 });
-  } catch (err: any) {
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : 'Unknown error';
     console.error('Transfer asset error:', err);
-    return NextResponse.json({ message: 'Internal Server Error', error: err.message }, { status: 500 });
+    return NextResponse.json({ message: 'Internal Server Error', error: message }, { status: 500 });
   }
 }

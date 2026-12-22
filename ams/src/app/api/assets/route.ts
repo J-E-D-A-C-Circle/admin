@@ -13,6 +13,7 @@ import {
 } from '@/lib/auth-helper';
 import { logAudit } from '@/lib/audit-helper';
 import { ensureSchema } from '@/lib/ensureSchema';
+import { generateAssetId } from '@/lib/asset-id';
 
 const optionalDateStr = z
   .string()
@@ -58,7 +59,7 @@ export async function GET(req: NextRequest) {
 
     const { searchParams } = new URL(req.url);
     const search = searchParams.get('search');
-    const status = searchParams.get('status') as any;
+    const status = searchParams.get('status') as 'Active' | 'Under_Maintenance' | 'Damaged' | 'Obsolete' | 'Auctioned' | null;
     const categoryId = searchParams.get('categoryId');
     const subcategoryId = searchParams.get('subcategoryId');
     const regionId = searchParams.get('regionId');
@@ -171,9 +172,10 @@ export async function GET(req: NextRequest) {
       page,
       limit,
     });
-  } catch (err: any) {
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : 'Unknown error';
     console.error('Fetch assets error:', err);
-    return NextResponse.json({ message: 'Internal Server Error', error: err.message }, { status: 500 });
+    return NextResponse.json({ message: 'Internal Server Error', error: message }, { status: 500 });
   }
 }
 
@@ -209,27 +211,33 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ message: 'Selected station does not belong to the selected region' }, { status: 400 });
     }
 
-    // Fetch category to get category code
-    const [cat] = await db.select().from(assetCategories).where(eq(assetCategories.id, categoryId)).limit(1);
+    // Fetch category, subcategory, and station for ID generation
+    const [[cat], [subcat], [station]] = await Promise.all([
+      db.select().from(assetCategories).where(eq(assetCategories.id, categoryId)).limit(1),
+      db.select().from(assetSubcategories).where(eq(assetSubcategories.id, rest.subcategoryId)).limit(1),
+      db.select().from(stations).where(eq(stations.id, rest.stationId)).limit(1),
+    ]);
     if (!cat) {
       return NextResponse.json({ message: 'Invalid category selected' }, { status: 400 });
     }
-
-    const prefix = `DVLA-${cat.code.trim().toUpperCase()}-`;
+    if (!subcat) {
+      return NextResponse.json({ message: 'Invalid subcategory selected' }, { status: 400 });
+    }
+    if (!station) {
+      return NextResponse.json({ message: 'Invalid station selected' }, { status: 400 });
+    }
 
     try {
       const result = await db.transaction(async (tx) => {
-        // Query MAX numeric suffix inside the transaction to prevent collision after deletion
-        const [maxRow] = await tx
-          .select({
-            maxSeq: sql<number>`COALESCE(MAX(CAST(SUBSTRING_INDEX(${assets.assetId}, '-', -1) AS UNSIGNED)), 0)`,
-          })
-          .from(assets)
-          .where(like(assets.assetId, `${prefix}%`));
-
-        const nextSeq = Number(maxRow?.maxSeq || 0) + 1;
-        const assetId = `${prefix}${String(nextSeq).padStart(6, '0')}`;
-
+        const assetId = await generateAssetId(tx, {
+          stationCode: station.code,
+          stationName: station.name,
+          categoryCode: cat.code,
+          categoryName: cat.name,
+          subcategoryCode: subcat.code,
+          subcategoryName: subcat.name,
+          acquisitionDate,
+        });
         const rawPv = rest.purchaseValue != null ? String(rest.purchaseValue).trim() : '';
         const normalizedPurchaseValue =
           rawPv !== '' && Number.isFinite(Number(rawPv)) ? Number(rawPv).toFixed(2) : null;
@@ -280,8 +288,9 @@ export async function POST(req: NextRequest) {
       }
       throw dbErr;
     }
-  } catch (err: any) {
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : 'Unknown error';
     console.error('Create asset error:', err);
-    return NextResponse.json({ message: 'Internal Server Error', error: err.message }, { status: 500 });
+    return NextResponse.json({ message: 'Internal Server Error', error: message }, { status: 500 });
   }
 }

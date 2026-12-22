@@ -12,6 +12,7 @@ import {
 } from '@/lib/auth-helper';
 import { logAudit } from '@/lib/audit-helper';
 import { ensureSchema } from '@/lib/ensureSchema';
+import { decodeAssetIdParam } from '@/lib/utils';
 
 const createAttachmentSchema = z.object({
   fileName: z.string().min(1).max(255),
@@ -35,7 +36,8 @@ export async function GET(
     const caller = await verifyAuth(req);
     if (!caller) return unauthorizedResponse();
 
-    const { id: assetId } = await params;
+    const { id: rawAssetId } = await params;
+    const assetId = decodeAssetIdParam(rawAssetId);
     const [asset] = await db
       .select({ assetId: assets.assetId, regionId: assets.regionId, stationId: assets.stationId })
       .from(assets)
@@ -84,7 +86,8 @@ export async function POST(
       return forbiddenResponse('Only Super Admins and Asset Officers can upload asset attachments');
     }
 
-    const { id: assetId } = await params;
+    const { id: rawAssetId } = await params;
+    const assetId = decodeAssetIdParam(rawAssetId);
     const [asset] = await db
       .select({ assetId: assets.assetId, regionId: assets.regionId, stationId: assets.stationId })
       .from(assets)
@@ -136,7 +139,8 @@ export async function DELETE(
       return forbiddenResponse('Only Super Admins and Asset Officers can remove asset attachments');
     }
 
-    const { id: assetId } = await params;
+    const { id: rawAssetId } = await params;
+    const assetId = decodeAssetIdParam(rawAssetId);
     const [asset] = await db
       .select({ assetId: assets.assetId, regionId: assets.regionId, stationId: assets.stationId })
       .from(assets)
@@ -148,7 +152,6 @@ export async function DELETE(
     if (!isInCallerScope(caller, asset)) {
       return forbiddenResponse('Asset is outside your assigned region/station scope');
     }
-
     const { searchParams } = new URL(req.url);
     const attachmentId = Number.parseInt(searchParams.get('attachmentId') || '', 10);
     if (!Number.isFinite(attachmentId) || attachmentId <= 0) {

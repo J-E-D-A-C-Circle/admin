@@ -326,54 +326,54 @@ async function main() {
   // 9. Assets
   const assetData = [
     {
-      assetId: 'DVLA-IT-000001', name: 'HP ProBook 450 G8', categoryId: catsMap['IT'], subcategoryId: subcatsMap['LAP'],
+      assetId: 'DVLA/GAR-37/IT/LAP/001/25', name: 'HP ProBook 450 G8', categoryId: catsMap['IT'], subcategoryId: subcatsMap['LAP'],
       brand: 'HP', model: 'ProBook 450 G8', serialNumber: '5CD12345XYZ', regionId: regionsMap['GAR'],
       stationId: stationsMap['Accra Main (37)'], departmentId: deptsMap['IT & Technical Support'],
       assignedEmployeeId: empsMap['EMP-GAR-002'], acquisitionDate: new Date('2025-01-15'),
       lastVerificationDate: new Date('2026-04-10'), status: 'Active' as const,
     },
     {
-      assetId: 'DVLA-IT-000002', name: 'Cisco Catalyst 2960-L', categoryId: catsMap['IT'], subcategoryId: subcatsMap['SWT'],
+      assetId: 'DVLA/GAR-37/IT/SWT/001/25', name: 'Cisco Catalyst 2960-L', categoryId: catsMap['IT'], subcategoryId: subcatsMap['SWT'],
       brand: 'Cisco', model: '2960-L 24-Port', serialNumber: 'SN-CSCO-998877', regionId: regionsMap['GAR'],
       stationId: stationsMap['Accra Main (37)'], departmentId: deptsMap['IT & Technical Support'],
       acquisitionDate: new Date('2025-01-15'), lastVerificationDate: new Date('2026-04-10'), status: 'Active' as const,
     },
     {
-      assetId: 'DVLA-FUR-000001', name: 'Ergonomic Mesh Chair', categoryId: catsMap['FUR'], subcategoryId: subcatsMap['CHA'],
+      assetId: 'DVLA/ASH-KMA/FUR/CHA/001/25', name: 'Ergonomic Mesh Chair', categoryId: catsMap['FUR'], subcategoryId: subcatsMap['CHA'],
       brand: 'Orthofit', model: 'Task-X', serialNumber: 'SN-ORTO-00192', regionId: regionsMap['ASH'],
       stationId: stationsMap['Kumasi Main'], departmentId: deptsMap['Administration'],
       assignedEmployeeId: empsMap['EMP-ASH-001'], acquisitionDate: new Date('2025-03-10'),
       lastVerificationDate: new Date('2026-05-15'), status: 'Active' as const,
     },
     {
-      assetId: 'DVLA-VEH-000001', name: 'Toyota Hilux Double Cabin', categoryId: catsMap['VEH'], subcategoryId: subcatsMap['PIC'],
+      assetId: 'DVLA/WES-TAK/VEH/PIC/001/24', name: 'Toyota Hilux Double Cabin', categoryId: catsMap['VEH'], subcategoryId: subcatsMap['PIC'],
       brand: 'Toyota', model: 'Hilux 2.4L D-4D', serialNumber: 'ENG-TOY-8849201', regionId: regionsMap['WES'],
       stationId: stationsMap['Takoradi'], departmentId: deptsMap['Operations & Security'],
       assignedEmployeeId: empsMap['EMP-WES-001'], acquisitionDate: new Date('2024-06-01'),
       lastVerificationDate: new Date('2026-03-20'), status: 'Active' as const,
     },
     {
-      assetId: 'DVLA-ELE-000001', name: '150kVA Cummins Generator', categoryId: catsMap['ELE'], subcategoryId: subcatsMap['GEN'],
+      assetId: 'DVLA/GAR-37/ELE/GEN/001/23', name: '150kVA Cummins Generator', categoryId: catsMap['ELE'], subcategoryId: subcatsMap['GEN'],
       brand: 'Cummins', model: 'C150D5', serialNumber: 'SN-CUMM-77332', regionId: regionsMap['GAR'],
       stationId: stationsMap['Accra Main (37)'], departmentId: deptsMap['Operations & Security'],
       acquisitionDate: new Date('2023-11-20'), lastVerificationDate: new Date('2026-01-10'), status: 'Active' as const,
     },
     {
-      assetId: 'DVLA-SEC-000001', name: 'Hikvision IP Dome Camera', categoryId: catsMap['SEC'], subcategoryId: subcatsMap['CCT'],
+      assetId: 'DVLA/GAR-TEM/SEC/CCT/001/25', name: 'Hikvision IP Dome Camera', categoryId: catsMap['SEC'], subcategoryId: subcatsMap['CCT'],
       brand: 'Hikvision', model: 'DS-2CD2143G0', serialNumber: 'SN-HIK-554422', regionId: regionsMap['GAR'],
       stationId: stationsMap['Tema'], departmentId: deptsMap['Licensing'],
       status: 'Under_Maintenance' as const, acquisitionDate: new Date('2025-07-15'),
       lastVerificationDate: new Date('2026-05-20'),
     },
     {
-      assetId: 'DVLA-IT-000003', name: 'Dell OptiPlex 7090 Desktop', categoryId: catsMap['IT'], subcategoryId: subcatsMap['DES'],
+      assetId: 'DVLA/GAR-TEM/IT/DES/001/25', name: 'Dell OptiPlex 7090 Desktop', categoryId: catsMap['IT'], subcategoryId: subcatsMap['DES'],
       brand: 'Dell', model: 'OptiPlex 7090', serialNumber: 'SN-DELL-88371', regionId: regionsMap['GAR'],
       stationId: stationsMap['Tema'], departmentId: deptsMap['Licensing'],
       status: 'Damaged' as const, acquisitionDate: new Date('2025-02-10'),
       lastVerificationDate: new Date('2026-05-22'),
     },
     {
-      assetId: 'DVLA-IT-000004', name: 'Lenovo ThinkPad X1 Carbon', categoryId: catsMap['IT'], subcategoryId: subcatsMap['LAP'],
+      assetId: 'DVLA/GAR-37/IT/LAP/002/25', name: 'Lenovo ThinkPad X1 Carbon', categoryId: catsMap['IT'], subcategoryId: subcatsMap['LAP'],
       brand: 'Lenovo', model: 'X1 Carbon Gen 9', serialNumber: 'SN-LEN-9922881', regionId: regionsMap['GAR'],
       stationId: stationsMap['Accra Main (37)'], departmentId: deptsMap['Audit'],
       status: 'Obsolete' as const, acquisitionDate: new Date('2025-05-15'),
@@ -401,7 +401,7 @@ async function main() {
   const transfer = await db.query.assetTransfers.findFirst();
   if (!transfer) {
     await db.insert(schema.assetTransfers).values({
-      assetId: 'DVLA-SEC-000001',
+      assetId: 'DVLA/GAR-TEM/SEC/CCT/001/25',
       fromRegionId: regionsMap['GAR'],
       toRegionId: regionsMap['GAR'],
       fromStationId: stationsMap['Accra Main (37)'],
@@ -417,9 +417,9 @@ async function main() {
   const verification = await db.query.assetVerifications.findFirst();
   if (!verification) {
     await db.insert(schema.assetVerifications).values([
-      { assetId: 'DVLA-IT-000001', verificationType: 'Quarterly', status: 'Verified', comments: 'Working perfectly', verifiedByUserId: auditorId },
-      { assetId: 'DVLA-IT-000004', verificationType: 'Annual', status: 'Missing', comments: 'Not found at desk location', verifiedByUserId: auditorId },
-      { assetId: 'DVLA-IT-000003', verificationType: 'Quarterly', status: 'Damaged', comments: 'Motherboard failure due to power surge', verifiedByUserId: officerId },
+      { assetId: 'DVLA/GAR-37/IT/LAP/001/25', verificationType: 'Quarterly', status: 'Verified', comments: 'Working perfectly', verifiedByUserId: auditorId },
+      { assetId: 'DVLA/GAR-37/IT/LAP/002/25', verificationType: 'Annual', status: 'Missing', comments: 'Not found at desk location', verifiedByUserId: auditorId },
+      { assetId: 'DVLA/GAR-TEM/IT/DES/001/25', verificationType: 'Quarterly', status: 'Damaged', comments: 'Motherboard failure due to power surge', verifiedByUserId: officerId },
     ]);
   }
 
@@ -427,8 +427,8 @@ async function main() {
   const notification = await db.query.notifications.findFirst();
   if (!notification) {
     await db.insert(schema.notifications).values([
-      { type: 'AssetTransferred', message: 'Hikvision Camera (DVLA-SEC-000001) transferred to Tema Station', assetId: 'DVLA-SEC-000001' },
-      { type: 'AssetMissing', message: 'Lenovo ThinkPad (DVLA-IT-000004) reported Missing during annual audit', assetId: 'DVLA-IT-000004' },
+      { type: 'AssetTransferred', message: 'Hikvision Camera (DVLA/GAR-TEM/SEC/CCT/001/25) transferred to Tema Station', assetId: 'DVLA/GAR-TEM/SEC/CCT/001/25' },
+      { type: 'AssetMissing', message: 'Lenovo ThinkPad (DVLA/GAR-37/IT/LAP/002/25) reported Missing during annual audit', assetId: 'DVLA/GAR-37/IT/LAP/002/25' },
       { type: 'VerificationOverdue', message: 'Verification overdue for Winneba Station assets' },
     ]);
   }
@@ -438,9 +438,9 @@ async function main() {
   if (!audit) {
     await db.insert(schema.auditLogs).values([
       { action: 'Login Success', userId: usersMap['admin'], ipAddress: '192.168.1.10', affectedRecord: 'User: admin' },
-      { action: 'Registered Asset', userId: officerId, ipAddress: '192.168.1.12', affectedRecord: 'DVLA-IT-000001' },
-      { action: 'Transferred Asset', userId: officerId, ipAddress: '192.168.1.12', affectedRecord: 'DVLA-SEC-000001' },
-      { action: 'Verified Asset', userId: auditorId, ipAddress: '192.168.1.15', affectedRecord: 'DVLA-IT-000004 - Missing' },
+      { action: 'Registered Asset', userId: officerId, ipAddress: '192.168.1.12', affectedRecord: 'DVLA/GAR-37/IT/LAP/001/25' },
+      { action: 'Transferred Asset', userId: officerId, ipAddress: '192.168.1.12', affectedRecord: 'DVLA/GAR-TEM/SEC/CCT/001/25' },
+      { action: 'Verified Asset', userId: auditorId, ipAddress: '192.168.1.15', affectedRecord: 'DVLA/GAR-37/IT/LAP/002/25 - Missing' },
     ]);
   }
 

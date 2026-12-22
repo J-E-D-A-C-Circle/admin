@@ -4,7 +4,8 @@ import React, { useEffect, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { QRCodeSVG } from 'qrcode.react';
 import { api } from '@/lib/api';
-import { formatDate, calcDepreciation } from '@/lib/utils';
+
+import { formatDate, calcDepreciation, decodeAssetIdParam } from '@/lib/utils';
 import {
   ArrowLeft,
   Calendar,
@@ -27,6 +28,7 @@ import {
   DollarSign,
   X,
   Plus,
+  Lock,
 } from 'lucide-react';
 import Link from 'next/link';
 import {
@@ -76,7 +78,7 @@ export default function AssetDetailPage() {
   const params = useParams();
   const router = useRouter();
   const toast = useToast();
-  const id = params.id as string;
+  const id = decodeAssetIdParam(params.id as string);
 
   const [asset, setAsset] = useState<any>(null);
   const [history, setHistory] = useState<any[]>([]);
@@ -87,6 +89,7 @@ export default function AssetDetailPage() {
   const [attachError, setAttachError] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [activeTab, setActiveTab] = useState<'specs' | 'history' | 'attachments' | 'maintenance'>('specs');
   const [userRole, setUserRole] = useState<string>('');
   const [userName, setUserName] = useState<string>('');
@@ -134,6 +137,29 @@ export default function AssetDetailPage() {
   };
 
   useEffect(() => {
+    if (!id) return;
+
+    const hasToken = typeof window !== 'undefined' && Boolean(localStorage.getItem('dams_token'));
+    setIsAuthenticated(hasToken);
+
+    if (!hasToken) {
+      const loadPublic = async () => {
+        setLoading(true);
+        setError('');
+        try {
+          const publicData = await api.getPublicAsset(id);
+          setAsset(publicData);
+        } catch (err: any) {
+          console.error('Error loading public asset details:', err);
+          setError(err.message || 'Asset not found.');
+        } finally {
+          setLoading(false);
+        }
+      };
+      void loadPublic();
+      return;
+    }
+
     try {
       const u = localStorage.getItem('dams_user');
       if (u) {
@@ -142,7 +168,6 @@ export default function AssetDetailPage() {
         setUserName(parsed.name || parsed.username || '');
       }
     } catch {}
-    if (!id) return;
     void loadAssetDetails();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id]);
@@ -215,14 +240,149 @@ export default function AssetDetailPage() {
         <AlertTriangle className="w-12 h-12 text-red-400 animate-pulse" />
         <h2 className="text-xl font-bold">Asset Not Found</h2>
         <p className="text-slate-400 max-w-md text-sm">
-          {error || `The asset with ID "${id}" could not be found or you do not have permission to view it.`}
+          {error || `The asset with ID "${id}" could not be found.`}
         </p>
-        <button
-          onClick={() => router.push('/assets')}
-          className="px-5 py-2.5 bg-slate-900 hover:bg-slate-800 border border-slate-800 text-white rounded-lg transition-colors font-semibold text-sm shadow-md"
-        >
-          Back to Asset Registry
-        </button>
+        {isAuthenticated ? (
+          <button
+            onClick={() => router.push('/assets')}
+            className="px-5 py-2.5 bg-slate-900 hover:bg-slate-800 border border-slate-800 text-white rounded-lg transition-colors font-semibold text-sm shadow-md"
+          >
+            Back to Asset Registry
+          </button>
+        ) : (
+          <Link
+            href="/login"
+            className="px-5 py-2.5 bg-amber-500 hover:bg-amber-600 text-slate-950 rounded-lg transition-colors font-bold text-sm shadow-md"
+          >
+            Sign In to DVLA AMS
+          </Link>
+        )}
+      </div>
+    );
+  }
+
+  if (!isAuthenticated) {
+    const verifyRedirect = `/verifications?assetId=${encodeURIComponent(asset.assetId)}`;
+    const fullRecordRedirect = `/assets/${encodeURIComponent(asset.assetId)}`;
+    return (
+      <div className="min-h-screen bg-slate-950 text-slate-100 p-4 sm:p-6 md:p-8 max-w-2xl mx-auto space-y-6">
+        {/* Public Header */}
+        <div className="flex items-center justify-between gap-3 border-b border-slate-800 pb-4">
+          <div className="flex items-center space-x-2.5">
+            <img src="/logo.png" alt="DVLA Logo" className="w-8 h-8 rounded" />
+            <div>
+              <p className="text-xs font-black tracking-wider uppercase text-amber-400">DVLA Ghana</p>
+              <p className="text-[11px] text-slate-400">Asset Information</p>
+            </div>
+          </div>
+          <Link
+            href={`/login?redirect=${encodeURIComponent(verifyRedirect)}`}
+            className="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-500 text-white font-semibold rounded-lg transition-colors text-xs sm:text-sm flex items-center space-x-1.5 shadow-md"
+          >
+            <ClipboardCheck className="w-4 h-4" />
+            <span>Sign In to Verify</span>
+          </Link>
+        </div>
+
+        {/* Product Summary Card */}
+        <div className="p-5 sm:p-6 bg-slate-900 border border-slate-800 rounded-2xl space-y-4 shadow-xl">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="px-2.5 py-0.5 bg-slate-950 text-slate-300 font-mono text-xs font-bold rounded border border-slate-800 uppercase">
+              {asset.categoryName}
+            </span>
+            {asset.subcategoryName && (
+              <span className="px-2.5 py-0.5 bg-slate-950 text-slate-400 text-xs font-medium rounded border border-slate-800">
+                {asset.subcategoryName}
+              </span>
+            )}
+            <span className={`px-2.5 py-0.5 text-xs font-semibold border rounded-full ${getStatusColor(asset.status)}`}>
+              {asset.status.replace('_', ' ')}
+            </span>
+          </div>
+
+          <div>
+            <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-white">{asset.name}</h1>
+            <p className="text-base sm:text-lg font-mono text-amber-400 font-bold mt-1 break-all">{asset.assetId}</p>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-slate-800 text-sm">
+            <div className="p-3 rounded-xl bg-slate-950/60 border border-slate-800/80">
+              <p className="text-[11px] uppercase tracking-wider text-slate-500 font-semibold">Brand / Model</p>
+              <p className="text-slate-200 font-medium mt-0.5">
+                {[asset.brand, asset.model].filter(Boolean).join(' ') || 'N/A'}
+              </p>
+            </div>
+            <div className="p-3 rounded-xl bg-slate-950/60 border border-slate-800/80">
+              <p className="text-[11px] uppercase tracking-wider text-slate-500 font-semibold">Serial Number</p>
+              <p className="text-slate-200 font-mono font-medium mt-0.5 break-all">{asset.serialNumber || 'N/A'}</p>
+            </div>
+            {asset.licensePlate && (
+              <div className="p-3 rounded-xl bg-slate-950/60 border border-slate-800/80">
+                <p className="text-[11px] uppercase tracking-wider text-slate-500 font-semibold">License Plate</p>
+                <p className="text-slate-200 font-mono font-medium mt-0.5">{asset.licensePlate}</p>
+              </div>
+            )}
+            <div className="p-3 rounded-xl bg-slate-950/60 border border-slate-800/80">
+              <p className="text-[11px] uppercase tracking-wider text-slate-500 font-semibold">Station / Region</p>
+              <p className="text-slate-200 font-medium mt-0.5">
+                {asset.stationName || 'N/A'}{asset.regionName ? `, ${asset.regionName}` : ''}
+              </p>
+            </div>
+            <div className="p-3 rounded-xl bg-slate-950/60 border border-slate-800/80">
+              <p className="text-[11px] uppercase tracking-wider text-slate-500 font-semibold">Department</p>
+              <p className="text-slate-200 font-medium mt-0.5">
+                {asset.departmentName || 'N/A'}{asset.subLocation ? ` • ${asset.subLocation}` : ''}
+              </p>
+            </div>
+            <div className="p-3 rounded-xl bg-slate-950/60 border border-slate-800/80">
+              <p className="text-[11px] uppercase tracking-wider text-slate-500 font-semibold">Acquisition Date</p>
+              <p className="text-slate-200 font-medium mt-0.5">{formatDate(asset.acquisitionDate)}</p>
+            </div>
+            <div className="p-3 rounded-xl bg-slate-950/60 border border-slate-800/80">
+              <p className="text-[11px] uppercase tracking-wider text-slate-500 font-semibold">Last Verified</p>
+              <p className="text-slate-200 font-medium mt-0.5">
+                {asset.lastVerificationDate ? formatDate(asset.lastVerificationDate) : 'Not yet verified'}
+              </p>
+            </div>
+          </div>
+
+          {asset.description && (
+            <div className="p-3 rounded-xl bg-slate-950/60 border border-slate-800/80 text-sm">
+              <p className="text-[11px] uppercase tracking-wider text-slate-500 font-semibold">Description</p>
+              <p className="text-slate-300 mt-1 leading-relaxed">{asset.description}</p>
+            </div>
+          )}
+        </div>
+
+        {/* Verification Login CTA */}
+        <div className="p-5 bg-slate-900/80 border border-slate-800 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="flex items-start space-x-3">
+            <div className="p-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 flex-shrink-0">
+              <Lock className="w-5 h-5" />
+            </div>
+            <div>
+              <h2 className="text-sm font-bold text-white">Staff Verification Required</h2>
+              <p className="text-xs text-slate-400 mt-0.5">
+                Sign in with your DVLA account to verify this asset or view its full audit record.
+              </p>
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <Link
+              href={`/login?redirect=${encodeURIComponent(verifyRedirect)}`}
+              className="px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white font-semibold rounded-lg transition-colors text-xs sm:text-sm flex items-center space-x-1.5"
+            >
+              <ClipboardCheck className="w-4 h-4" />
+              <span>Verify Asset</span>
+            </Link>
+            <Link
+              href={`/login?redirect=${encodeURIComponent(fullRecordRedirect)}`}
+              className="px-3.5 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 font-semibold rounded-lg transition-colors text-xs sm:text-sm"
+            >
+              Full Record
+            </Link>
+          </div>
+        </div>
       </div>
     );
   }
@@ -317,7 +477,7 @@ export default function AssetDetailPage() {
             <span>Handover Waybill</span>
           </button>
           <Link
-            href={`/assets/${asset.assetId}/label`}
+            href={`/assets/${encodeURIComponent(asset.assetId)}/label`}
             target="_blank"
             className="px-4 py-2 bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold rounded-lg transition-colors text-sm shadow-md flex items-center space-x-2"
           >
@@ -359,12 +519,12 @@ export default function AssetDetailPage() {
 
         {/* Small QR Code Preview */}
         <div className="flex-shrink-0 bg-white p-2.5 rounded-xl border border-slate-800 flex flex-col items-center justify-center self-start md:self-center shadow-md">
-          <Link href={`/assets/${asset.assetId}/label`} target="_blank" className="group flex flex-col items-center">
+          <Link href={`/assets/${encodeURIComponent(asset.assetId)}/label`} target="_blank" className="group flex flex-col items-center">
             <QRCodeSVG
               value={
                 typeof window !== 'undefined'
-                  ? `${window.location.origin}/assets/${asset.assetId}`
-                  : `/assets/${asset.assetId}`
+                  ? `${window.location.origin}/assets/${encodeURIComponent(asset.assetId)}`
+                  : `/assets/${encodeURIComponent(asset.assetId)}`
               }
               size={84}
               level="M"

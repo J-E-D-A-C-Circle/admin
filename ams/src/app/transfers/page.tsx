@@ -386,46 +386,109 @@ export default function TransfersPage() {
         <>
           {/* Mobile Card View */}
           <div className="md:hidden space-y-3 px-2 py-3">
-            {transfers.map((t) => (
-              <div key={`mobile-t-${t.id}`} className="bg-slate-900 border border-slate-800 rounded-xl overflow-hidden shadow-sm flex flex-col">
-                <div className="p-3">
-                  <div className="flex justify-between items-start mb-2.5 gap-2">
-                    <div className="flex space-x-3 items-center flex-1 min-w-0">
-                      <div className="w-10 h-10 rounded-lg bg-slate-800/50 border border-slate-700/50 flex items-center justify-center flex-shrink-0 shadow-sm">
-                        <ArrowLeftRight className="w-5 h-5 text-slate-400" />
+            {transfers.map((t) => {
+              const isExpanded = expandedTransferId === t.id;
+              const trail = Array.isArray(t.trail) && t.trail.length > 0 ? t.trail : [t];
+              return (
+                <div key={`mobile-t-${t.id}`} className="bg-slate-900 border border-slate-800 rounded-xl overflow-hidden shadow-sm flex flex-col">
+                  <div className="p-3">
+                    <div className="flex justify-between items-start mb-2.5 gap-2">
+                      <div className="flex space-x-3 items-center flex-1 min-w-0">
+                        <div className="w-10 h-10 rounded-lg bg-slate-800/50 border border-slate-700/50 flex items-center justify-center flex-shrink-0 shadow-sm">
+                          <ArrowLeftRight className="w-5 h-5 text-slate-400" />
+                        </div>
+                        <div className="flex-1 min-w-0">
+                          <h3 className="font-semibold text-slate-200 text-sm leading-tight truncate">{t.assetName}</h3>
+                          <p className="text-[10px] text-slate-400 font-mono mt-0.5 truncate">{t.assetId}</p>
+                        </div>
                       </div>
-                      <div className="flex-1 min-w-0">
-                        <h3 className="font-semibold text-slate-200 text-sm leading-tight truncate">{t.assetName}</h3>
-                        <p className="text-[10px] text-slate-400 font-mono mt-0.5">{t.assetId}</p>
+                      <span className={`inline-block px-2 py-0.5 text-[10px] font-semibold border rounded flex-shrink-0 ${t.status === 'Pending' ? 'bg-amber-500/10 text-amber-400 border-amber-500/20' : 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20'
+                        }`}>
+                        {t.status === 'Approved' ? 'Completed' : (t.status || 'Completed')}
+                      </span>
+                    </div>
+
+                    <div className="bg-slate-950/30 rounded-lg p-2.5 grid grid-cols-2 gap-y-2 gap-x-2 text-xs mb-1">
+                      <div>
+                        <span className="text-slate-500 block mb-0.5">From</span>
+                        <span className="font-medium text-slate-300 block truncate">{t.fromStation}</span>
+                        <span className="text-[10px] text-slate-400 block truncate">{t.fromDepartment} • {t.previousEmployee || 'Unassigned'}</span>
+                      </div>
+                      <div>
+                        <span className="text-slate-500 block mb-0.5">To</span>
+                        <span className="font-medium text-slate-300 block truncate">{t.toStation}</span>
+                        <span className="text-[10px] text-emerald-400/90 block truncate">{t.toDepartment} • {t.newEmployee || 'Unassigned'}</span>
+                      </div>
+                      <div className="col-span-2">
+                        <span className="text-slate-500 block mb-0.5">Reason</span>
+                        <span className="font-medium text-slate-300 break-words block">{t.reason}</span>
                       </div>
                     </div>
-                    <span className={`inline-block px-2 py-0.5 text-[10px] font-semibold border rounded flex-shrink-0 ${t.status === 'Pending' ? 'bg-amber-500/10 text-amber-400 border-amber-500/20' : 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20'
-                      }`}>
-                      {t.status === 'Approved' ? 'Completed' : (t.status || 'Completed')}
-                    </span>
                   </div>
 
-                  <div className="bg-slate-950/30 rounded-lg p-2.5 grid grid-cols-2 gap-y-2 gap-x-2 text-xs mb-1">
-                    <div>
-                      <span className="text-slate-500 block mb-0.5">From</span>
-                      <span className="font-medium text-slate-300 block truncate">{t.fromStation}</span>
-                      <span className="text-[10px] text-slate-400 block truncate">{t.fromDepartment} • {t.previousEmployee || 'Unassigned'}</span>
+                  {isExpanded && (
+                    <div className="border-t border-slate-800 bg-slate-950/60 px-3 py-3 space-y-2">
+                      <div className="flex items-center justify-between text-[11px]">
+                        <span className="font-semibold uppercase tracking-wider text-amber-400">Transfer Trail</span>
+                        <span className="px-1.5 py-0.5 rounded bg-slate-800 text-slate-300 font-mono text-[10px]">
+                          {trail.length} {trail.length === 1 ? 'transfer' : 'transfers'}
+                        </span>
+                      </div>
+                      <div className="space-y-2">
+                        {trail.map((entry: Transfer, idx: number) => {
+                          const isLatest = idx === 0;
+                          return (
+                            <div
+                              key={entry.id ?? idx}
+                              className={`rounded-md border p-2.5 space-y-1.5 text-xs ${isLatest
+                                ? 'bg-slate-900/90 border-emerald-900/50'
+                                : 'bg-slate-900/60 border-slate-800/80'
+                                }`}
+                            >
+                              <div className="flex items-center justify-between gap-2 pb-1 border-b border-slate-800/70">
+                                <div className="flex items-center gap-1.5">
+                                  <span className="text-[11px] font-bold text-amber-400">#{trail.length - idx}</span>
+                                  {isLatest && (
+                                    <span className="px-1.5 py-0.5 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 text-[9px] font-semibold uppercase">
+                                      Latest
+                                    </span>
+                                  )}
+                                </div>
+                                <span className="text-[10px] text-slate-400 font-mono">
+                                  {new Date(entry.transferDate).toLocaleDateString()}
+                                </span>
+                              </div>
+                              <div className="text-[11px] text-slate-300">
+                                <span className="text-slate-500">From:</span> {entry.fromStation || 'N/A'} ({entry.fromDepartment || 'N/A'})
+                              </div>
+                              <div className="text-[11px] text-white">
+                                <span className="text-emerald-400">To:</span> {entry.toStation || 'N/A'} ({entry.toDepartment || 'N/A'})
+                              </div>
+                              <div className="text-[11px] text-slate-300 break-words">
+                                <span className="text-slate-500">Reason:</span> {entry.reason || '—'}
+                              </div>
+                              <div className="text-[10px] text-slate-500">
+                                By: {entry.transferredBy || 'System'}{entry.transferredByUsername ? ` (@${entry.transferredByUsername})` : ''}
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
                     </div>
-                    <div>
-                      <span className="text-slate-500 block mb-0.5">To</span>
-                      <span className="font-medium text-slate-300 block truncate">{t.toStation}</span>
-                      <span className="text-[10px] text-emerald-400/90 block truncate">{t.toDepartment} • {t.newEmployee || 'Unassigned'}</span>
-                    </div>
-                    <div className="col-span-2">
-                      <span className="text-slate-500 block mb-0.5">Reason</span>
-                      <span className="font-medium text-slate-300 truncate block">{t.reason}</span>
-                    </div>
-                  </div>
-                </div>
+                  )}
 
-                <div className="border-t border-slate-800 px-3 py-2.5 flex items-center justify-between bg-slate-900 mt-auto">
-                  <div className="text-[10px] text-slate-400">
-                    {t.transferredBy || 'System'}{t.transferredByUsername ? ` (@${t.transferredByUsername})` : ''} • {new Date(t.transferDate).toLocaleString()}
+                  <div className="border-t border-slate-800 px-3 py-2.5 flex items-center justify-between gap-2 bg-slate-900 mt-auto">
+                    <div className="text-[10px] text-slate-400 truncate">
+                      {t.transferredBy || 'System'}{t.transferredByUsername ? ` (@${t.transferredByUsername})` : ''} • {new Date(t.transferDate).toLocaleString()}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setExpandedTransferId(isExpanded ? null : t.id)}
+                      className="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-400 hover:text-amber-300 flex-shrink-0"
+                    >
+                      {isExpanded ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
+                      <span>Trail ({trail.length})</span>
+                    </button>
                   </div>
                   <button
                     type="button"
@@ -436,8 +499,8 @@ export default function TransfersPage() {
                     <span>Waybill</span>
                   </button>
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
 
           {/* Desktop Table */}
@@ -900,7 +963,7 @@ export default function TransfersPage() {
                   value={bulkAssetIds}
                   onChange={(e) => setBulkAssetIds(e.target.value)}
                   className={inputClass}
-                  placeholder="e.g. DVLA-ICT-001, DVLA-ICT-002"
+                  placeholder="e.g. DVLA/HQ/IT/LAP/001/26, DVLA/GAR-37/IT/DES/001/26"
                 />
               </div>
               <div className="grid grid-cols-2 gap-4">

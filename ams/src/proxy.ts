@@ -24,8 +24,20 @@ function isValidToken(token: string): boolean {
   }
 }
 
+function isPublicAssetDetailPath(pathname: string): boolean {
+  if (!pathname.startsWith('/assets/')) return false;
+  if (pathname === '/assets/register' || pathname === '/assets/print-labels') return false;
+  if (pathname.endsWith('/label')) return false;
+  const segments = pathname.split('/').filter(Boolean);
+  return segments.length === 2;
+}
+
 export function proxy(req: NextRequest) {
   const { pathname } = req.nextUrl;
+
+  if (isPublicAssetDetailPath(pathname)) {
+    return NextResponse.next();
+  }
 
   const isProtected = PROTECTED_PREFIXES.some(
     (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`)

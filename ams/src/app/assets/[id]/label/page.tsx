@@ -3,13 +3,14 @@
 import React, { useEffect, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { api } from '@/lib/api';
+import { decodeAssetIdParam } from '@/lib/utils';
 import { Loader2, Printer, ArrowLeft } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
 
 export default function AssetLabelPage() {
   const params = useParams();
   const router = useRouter();
-  const id = params.id as string;
+  const id = decodeAssetIdParam(params.id as string);
   const [asset, setAsset] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -93,7 +94,7 @@ export default function AssetLabelPage() {
           {/* QR Code Container */}
           <div className="bg-[#ffffff] p-2.5 rounded border border-[#cbd5e1] flex items-center justify-center flex-shrink-0 shadow-sm">
             <QRCodeSVG
-              value={typeof window !== 'undefined' ? `${window.location.origin}/assets/${asset.assetId}` : asset.assetId}
+              value={typeof window !== 'undefined' ? `${window.location.origin}/assets/${encodeURIComponent(asset.assetId)}` : asset.assetId}
               size={85}
               level="H"
               includeMargin={false}
@@ -104,7 +105,7 @@ export default function AssetLabelPage() {
           <div className="flex-1 min-w-0 space-y-1.5 self-center">
             <div>
               <p className="text-[8px] font-black text-[#475569] uppercase tracking-wider leading-none">Asset ID</p>
-              <p className="text-xs font-mono font-black text-[#0f172a] leading-tight tracking-tight mt-0.5">{asset.assetId}</p>
+              <p className="text-[11px] font-mono font-black text-[#0f172a] leading-tight tracking-tight break-all mt-0.5">{asset.assetId}</p>
             </div>
             <div>
               <p className="text-[8px] font-black text-[#475569] uppercase tracking-wider leading-none">Description</p>

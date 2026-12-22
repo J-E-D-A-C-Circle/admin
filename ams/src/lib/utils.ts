@@ -1,5 +1,6 @@
 import { type ClassValue, clsx } from "clsx";
 import { twMerge } from "tailwind-merge";
+export { decodeAssetIdParam, extractAssetIdFromQr } from "./asset-id-format";
 
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
@@ -39,26 +40,6 @@ export function escapeHtml(str: string | null | undefined): string {
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&#39;');
-}
-
-export function extractAssetIdFromQr(decodedText: string): string | null {
-  const trimmed = decodedText.trim();
-  if (!trimmed) return null;
-
-  try {
-    if (trimmed.startsWith('http://') || trimmed.startsWith('https://')) {
-      const url = new URL(trimmed);
-      const match = url.pathname.match(/\/assets\/([^/?#]+)/i);
-      if (match?.[1]) return decodeURIComponent(match[1]);
-    }
-  } catch {
-    // Fallback to path/raw ID parsing
-  }
-
-  const pathMatch = trimmed.match(/\/assets\/([^/?#]+)/i);
-  if (pathMatch?.[1]) return decodeURIComponent(pathMatch[1]);
-
-  return trimmed;
 }
 
 export function sanitizeCsvCell(val: unknown): string {

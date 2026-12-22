@@ -22,6 +22,7 @@ import {
 } from '@/lib/auth-helper';
 import { logAudit } from '@/lib/audit-helper';
 import { ensureSchema } from '@/lib/ensureSchema';
+import { decodeAssetIdParam } from '@/lib/utils';
 
 const optionalDateStr = z
   .string()
@@ -61,7 +62,8 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
     const caller = await verifyAuth(req);
     if (!caller) return unauthorizedResponse();
 
-    const { id: assetId } = await params;
+    const { id: rawAssetId } = await params;
+    const assetId = decodeAssetIdParam(rawAssetId);
 
     const scope = getScopeWhere(caller);
     const conditions = [eq(assets.assetId, assetId)];
@@ -134,7 +136,8 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
       return forbiddenResponse('Permission denied to update assets');
     }
 
-    const { id: assetId } = await params;
+    const { id: rawAssetId } = await params;
+    const assetId = decodeAssetIdParam(rawAssetId);
     const body = await req.json();
     const parsed = updateAssetSchema.safeParse(body);
     if (!parsed.success) {
@@ -312,7 +315,8 @@ export async function DELETE(req: NextRequest, { params }: { params: Promise<{ i
       return forbiddenResponse('Only Super Admins can delete assets');
     }
 
-    const { id: assetId } = await params;
+    const { id: rawAssetId } = await params;
+    const assetId = decodeAssetIdParam(rawAssetId);
 
     const [existing] = await db.select().from(assets).where(eq(assets.assetId, assetId)).limit(1);
     if (!existing) {

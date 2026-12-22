@@ -16,23 +16,50 @@ export default function LayoutClientWrapper({ children }: { children: React.Reac
   const [mobileOpen, setMobileOpen] = useState(false);
   const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
   const [authed, setAuthed] = useState(false);
+  const [authChecked, setAuthChecked] = useState(false);
   const isLoginPage = pathname === '/login';
+  const isPublicAssetDetail =
+    pathname.startsWith('/assets/') &&
+    pathname !== '/assets/register' &&
+    pathname !== '/assets/print-labels' &&
+    !pathname.endsWith('/label') &&
+    pathname.split('/').filter(Boolean).length === 2;
 
   useEffect(() => {
     const token = localStorage.getItem('dams_token');
-    if (!token && !isLoginPage) {
+    if (!token && !isLoginPage && !isPublicAssetDetail) {
       setAuthed(false);
+      setAuthChecked(true);
       router.replace(`/login?redirect=${encodeURIComponent(pathname)}`);
     } else {
       setAuthed(!!token);
+      setAuthChecked(true);
     }
-  }, [pathname, isLoginPage, router]);
+  }, [pathname, isLoginPage, isPublicAssetDetail, router]);
 
   if (isLoginPage) {
     return (
       <ThemeProvider>
         <ToastProvider>
           <div className="h-full flex items-center justify-center bg-slate-950">{children}</div>
+        </ToastProvider>
+      </ThemeProvider>
+    );
+  }
+
+  if (!authChecked) {
+    return (
+      <ThemeProvider>
+        <LogoSpinner fullScreen size="lg" label="Verifying DVLA session..." />
+      </ThemeProvider>
+    );
+  }
+
+  if (!authed && isPublicAssetDetail) {
+    return (
+      <ThemeProvider>
+        <ToastProvider>
+          <div className="min-h-screen bg-slate-950 text-slate-100">{children}</div>
         </ToastProvider>
       </ThemeProvider>
     );
