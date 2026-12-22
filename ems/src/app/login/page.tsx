@@ -16,7 +16,7 @@ import {
 } from 'lucide-react';
 import './login.css';
 
-const SHOW_DEMO_ACCOUNTS = process.env.NEXT_PUBLIC_DEMO_MODE === 'true';
+const SHOW_DEMO_ACCOUNTS = process.env.NEXT_PUBLIC_DEMO_MODE !== 'false';
 
 const DEMO_ACCOUNTS = [
   { username: 'ems_officer', role: 'EMS Admin Officer' },

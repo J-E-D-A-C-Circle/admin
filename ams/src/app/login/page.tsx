@@ -17,7 +17,7 @@ import {
 import { api } from '@/lib/api';
 import './login.css';
 
-const IS_DEMO_MODE = process.env.NEXT_PUBLIC_DEMO_MODE === 'true';
+const IS_DEMO_MODE = process.env.NEXT_PUBLIC_DEMO_MODE !== 'false';
 const DEMO_PASSWORD = IS_DEMO_MODE ? (process.env.NEXT_PUBLIC_DEMO_PASSWORD || 'password123') : '';
 
 const DEMO_ACCOUNTS = [
