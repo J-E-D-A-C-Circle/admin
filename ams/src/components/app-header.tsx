@@ -1,7 +1,7 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
-import { usePathname } from 'next/navigation';
+import React, { useState, useEffect, useRef } from 'react';
+import { usePathname, useRouter } from 'next/navigation';
 import {
   Breadcrumb,
   BreadcrumbList,
@@ -10,7 +10,7 @@ import {
   BreadcrumbPage,
   BreadcrumbSeparator,
 } from '@/components/ui/breadcrumbs';
-import { Search, Bell, Sun, Moon, QrCode, Menu } from 'lucide-react';
+import { Search, Bell, Sun, Moon, QrCode, Menu, Check, ExternalLink } from 'lucide-react';
 import { useTheme } from '@/lib/theme-context';
 import { api } from '@/lib/api';
 import { QrScannerModal } from '@/components/qr-scanner-modal';
@@ -37,28 +37,70 @@ export function AppHeader({
   onOpenMobileMenu?: () => void;
 }) {
   const pathname = usePathname();
+  const router = useRouter();
   const { theme, toggleTheme } = useTheme();
   const [user, setUser] = useState<{ name?: string; role?: string; username?: string } | null>(null);
   const [notifications, setNotifications] = useState<any[]>([]);
   const [showNotifications, setShowNotifications] = useState(false);
   const [qrOpen, setQrOpen] = useState(false);
+  const notifContainerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const raw = localStorage.getItem('dams_user');
     if (raw) {
       try {
         setUser(JSON.parse(raw));
-      } catch (e) {}
+      } catch {}
     }
 
     const loadNotifications = async () => {
       try {
         const notifs = await api.getNotifications();
         setNotifications(notifs || []);
-      } catch (err) {}
+      } catch {}
     };
     loadNotifications();
-  }, []);
+  }, [pathname]);
+
+  // Close notification popover on outside click or Escape key
+  useEffect(() => {
+    if (!showNotifications) return;
+
+    const handleClickOutside = (e: MouseEvent) => {
+      if (notifContainerRef.current && !notifContainerRef.current.contains(e.target as Node)) {
+        setShowNotifications(false);
+      }
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setShowNotifications(false);
+      }
+    };
+
+    document.addEventListener('mousedown', handleClickOutside);
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [showNotifications]);
+
+  const handleMarkItemRead = async (id: number) => {
+    setNotifications((prev) => prev.map((n) => (n.id === id ? { ...n, isRead: true } : n)));
+    try {
+      await api.markNotificationRead(id);
+    } catch {}
+  };
+
+  const handleNotificationClick = async (n: any) => {
+    if (!n.isRead) {
+      void handleMarkItemRead(n.id);
+    }
+    if (n.assetId) {
+      setShowNotifications(false);
+      router.push(`/assets/${encodeURIComponent(n.assetId)}`);
+    }
+  };
 
   const segments = pathname.split('/').filter(Boolean);
   const unreadCount = notifications.filter((n) => !n.isRead).length;
@@ -89,7 +131,7 @@ export function AppHeader({
             {segments.map((seg, idx) => {
               const href = '/' + segments.slice(0, idx + 1).join('/');
               const isLast = idx === segments.length - 1;
-              const label = ROUTE_LABELS[seg] || seg;
+              const label = ROUTE_LABELS[seg] || decodeURIComponent(seg);
 
               return (
                 <React.Fragment key={href}>
@@ -134,20 +176,24 @@ export function AppHeader({
         </button>
 
         {/* Notifications Popover */}
-        <div className="relative">
+        <div className="relative" ref={notifContainerRef}>
           <button
-            onClick={() => setShowNotifications(!showNotifications)}
+            type="button"
+            onClick={() => setShowNotifications((v) => !v)}
             className="w-9 h-9 flex items-center justify-center text-slate-400 hover:text-slate-100 rounded-xl hover:bg-slate-950 border border-transparent hover:border-slate-800 relative transition-all cursor-pointer"
             title="Notifications"
+            aria-expanded={showNotifications}
           >
             <Bell className="w-4 h-4" />
             {unreadCount > 0 && (
-              <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-amber-500 ring-2 ring-slate-900" />
+              <span className="absolute -top-0.5 -right-0.5 min-w-[16px] h-4 px-1 rounded-full bg-amber-500 text-white text-[9px] font-bold flex items-center justify-center ring-2 ring-slate-900">
+                {unreadCount > 9 ? '9+' : unreadCount}
+              </span>
             )}
           </button>
 
           {showNotifications && (
-            <div className="ams-card absolute right-0 mt-2 w-80 bg-slate-900 border border-slate-800 rounded-2xl shadow-2xl overflow-hidden z-50 text-xs">
+            <div className="ams-card absolute right-0 mt-2 w-80 sm:w-96 bg-slate-900 border border-slate-800 rounded-2xl shadow-2xl overflow-hidden z-50 text-xs">
               <div className="p-3.5 border-b border-slate-800 flex items-center justify-between bg-slate-950/60">
                 <span className="font-bold text-white">System Notifications</span>
                 <div className="flex items-center space-x-2">
@@ -168,16 +214,54 @@ export function AppHeader({
                   )}
                 </div>
               </div>
-              <div className="max-h-64 overflow-y-auto divide-y divide-slate-800/60">
+              <div className="max-h-80 overflow-y-auto divide-y divide-slate-800/60">
                 {notifications.length === 0 ? (
                   <div className="p-5 text-center text-slate-400">No recent notifications.</div>
                 ) : (
-                  notifications.slice(0, 6).map((n) => (
-                    <div key={n.id} className="p-3.5 hover:bg-slate-950/60 transition-colors">
-                      <p className="font-semibold text-slate-200 leading-snug">{n.title || n.message}</p>
-                      <span className="text-[10px] text-slate-400 mt-1 block">
-                        {n.createdAt ? new Date(n.createdAt).toLocaleDateString() : 'Recent'}
-                      </span>
+                  notifications.slice(0, 12).map((n) => (
+                    <div
+                      key={n.id}
+                      onClick={() => void handleNotificationClick(n)}
+                      className={`p-3.5 hover:bg-slate-950/60 transition-colors flex items-start gap-2.5 ${
+                        n.assetId ? 'cursor-pointer' : ''
+                      } ${!n.isRead ? 'bg-amber-500/5' : ''}`}
+                    >
+                      <span
+                        className={`w-2 h-2 rounded-full mt-1.5 shrink-0 ${
+                          !n.isRead ? 'bg-amber-500' : 'bg-slate-700'
+                        }`}
+                      />
+                      <div className="flex-1 min-w-0">
+                        <p
+                          className={`leading-snug break-words ${
+                            !n.isRead ? 'font-semibold text-slate-100' : 'text-slate-400'
+                          }`}
+                        >
+                          {n.title || n.message}
+                        </p>
+                        <div className="flex items-center gap-2 mt-1 text-[10px] text-slate-400">
+                          <span>{n.createdAt ? new Date(n.createdAt).toLocaleDateString() : 'Recent'}</span>
+                          {n.assetId && (
+                            <span className="inline-flex items-center gap-0.5 font-mono text-amber-400">
+                              <span>{n.assetId}</span>
+                              <ExternalLink className="w-2.5 h-2.5" />
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                      {!n.isRead && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            void handleMarkItemRead(n.id);
+                          }}
+                          title="Mark as read"
+                          className="p-1 rounded-md text-slate-400 hover:text-emerald-400 hover:bg-slate-800 transition-colors shrink-0 cursor-pointer"
+                        >
+                          <Check className="w-3.5 h-3.5" />
+                        </button>
+                      )}
                     </div>
                   ))
                 )}

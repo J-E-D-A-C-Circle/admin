@@ -1,46 +1,64 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/db';
 import { assets, stations } from '@/db/schema';
-import { eq, and, count as countFn, isNotNull, sql } from 'drizzle-orm';
-import { verifyAuth, unauthorizedResponse } from '@/lib/auth-helper';
+import { eq, and, ne, gte, lte, count as countFn, isNotNull } from 'drizzle-orm';
+import {
+  verifyAuth,
+  getScopeWhere,
+  parseStartOfDay,
+  parseEndOfDay,
+  unauthorizedResponse,
+} from '@/lib/auth-helper';
 
 export async function GET(req: NextRequest) {
   try {
-    const caller = verifyAuth(req);
+    const caller = await verifyAuth(req);
     if (!caller) return unauthorizedResponse();
 
+    const scope = getScopeWhere(caller);
     const { searchParams } = new URL(req.url);
     const regionId = searchParams.get('regionId');
     const stationId = searchParams.get('stationId');
-    const startDate = searchParams.get('startDate');
-    const endDate = searchParams.get('endDate');
+    const categoryId = searchParams.get('categoryId');
+    const startDate = parseStartOfDay(searchParams.get('startDate'));
+    const endDate = parseEndOfDay(searchParams.get('endDate'));
 
-    const conditions = [];
-    if (regionId) conditions.push(eq(stations.regionId, parseInt(regionId)));
-    if (stationId) conditions.push(eq(stations.id, parseInt(stationId)));
+    const stationConditions = [];
+    if (scope.regionId) stationConditions.push(eq(stations.regionId, scope.regionId));
+    else if (regionId) stationConditions.push(eq(stations.regionId, parseInt(regionId, 10)));
 
-    const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
+    if (scope.stationId) stationConditions.push(eq(stations.id, scope.stationId));
+    else if (stationId) stationConditions.push(eq(stations.id, parseInt(stationId, 10)));
 
+    const whereClause = stationConditions.length > 0 ? and(...stationConditions) : undefined;
     const stationsList = await db.select().from(stations).where(whereClause).orderBy(stations.name);
 
     const report = [];
 
     for (const s of stationsList) {
-      // 1. Total assets registered in this station (Expected)
+      // 1. Expected assets: exclude Obsolete and Auctioned
+      const expectedConditions = [
+        eq(assets.stationId, s.id),
+        ne(assets.status, 'Obsolete'),
+        ne(assets.status, 'Auctioned'),
+      ];
+      if (categoryId) expectedConditions.push(eq(assets.categoryId, parseInt(categoryId, 10)));
+
       const [expectedRes] = await db
         .select({ value: countFn() })
         .from(assets)
-        .where(eq(assets.stationId, s.id));
+        .where(and(...expectedConditions));
       const expected = expectedRes?.value || 0;
 
-      // 2. Verified assets in this station (Active and lastVerificationDate not null)
+      // 2. Verified assets in this station
       const verifiedConditions = [
         eq(assets.stationId, s.id),
         eq(assets.status, 'Active'),
         isNotNull(assets.lastVerificationDate),
       ];
-      if (startDate) verifiedConditions.push(sql`${assets.lastVerificationDate} >= ${startDate}`);
-      if (endDate) verifiedConditions.push(sql`${assets.lastVerificationDate} <= ${endDate}`);
+      if (categoryId) verifiedConditions.push(eq(assets.categoryId, parseInt(categoryId, 10)));
+      if (startDate) verifiedConditions.push(gte(assets.lastVerificationDate, startDate));
+      if (endDate) verifiedConditions.push(lte(assets.lastVerificationDate, endDate));
 
       const [verifiedRes] = await db
         .select({ value: countFn() })
@@ -48,9 +66,7 @@ export async function GET(req: NextRequest) {
         .where(and(...verifiedConditions));
       const verified = verifiedRes?.value || 0;
 
-      // 3. Missing assets in this station (no longer an asset status)
       const missing = 0;
-
       const rate = expected > 0 ? parseFloat(((verified / expected) * 100).toFixed(1)) : 0;
 
       report.push({

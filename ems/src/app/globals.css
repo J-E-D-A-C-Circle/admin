@@ -267,7 +267,7 @@ html.dark .ems-modal-shell .hover\:bg-zinc-200:hover {
   background-color: rgba(255, 255, 255, 0.09) !important;
 }
 
-/* Primary obsidian elements -> luminous emerald / crisp contrast in dark mode */
+/* Primary obsidian interactive controls -> luminous emerald in dark mode (never static icon boxes) */
 html.dark main .bg-zinc-950:not(.ems-print-sheet *),
 html.dark .ems-modal-shell .bg-zinc-950:not(.ems-print-sheet *) {
   background-color: #059669 !important;
@@ -275,8 +275,10 @@ html.dark .ems-modal-shell .bg-zinc-950:not(.ems-print-sheet *) {
   color: #ffffff !important;
 }
 
-html.dark main .bg-zinc-950:hover:not(.ems-print-sheet *),
-html.dark .ems-modal-shell .bg-zinc-950:hover:not(.ems-print-sheet *) {
+html.dark main button.bg-zinc-950:hover:not(.ems-print-sheet *),
+html.dark main a.bg-zinc-950:hover:not(.ems-print-sheet *),
+html.dark .ems-modal-shell button.bg-zinc-950:hover:not(.ems-print-sheet *),
+html.dark .ems-modal-shell a.bg-zinc-950:hover:not(.ems-print-sheet *) {
   background-color: #10b981 !important;
 }
 
@@ -425,4 +427,93 @@ html.dark .ems-modal-shell textarea::placeholder {
 .ems-print-sheet {
   background-color: #ffffff !important;
   color: #09090b !important;
+}
+
+/* Override dark mode cleanly during A4 print */
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 12mm;
+  }
+
+  html,
+  html.dark {
+    --background: #ffffff !important;
+    --foreground: #09090b !important;
+    color-scheme: light !important;
+    background: #ffffff !important;
+    height: auto !important;
+    overflow: visible !important;
+  }
+
+  body,
+  html.dark body {
+    background: #ffffff !important;
+    background-image: none !important;
+    color: #09090b !important;
+    padding-top: 0 !important;
+    height: auto !important;
+    overflow: visible !important;
+  }
+
+  body::before {
+    display: none !important;
+  }
+
+  html.dark .bg-\[\#f7f8fa\],
+  html.dark .fintech-card,
+  html.dark .fintech-kpi,
+  html.dark main .bg-white,
+  html.dark .ems-modal-shell,
+  html.dark .ems-modal-shell .bg-white {
+    background: #ffffff !important;
+    background-color: #ffffff !important;
+    border-color: #e4e4e7 !important;
+    box-shadow: none !important;
+  }
+
+  html.dark main .bg-zinc-50,
+  html.dark main .bg-zinc-50\/70,
+  html.dark main .bg-zinc-100,
+  html.dark .ems-modal-shell .bg-zinc-50,
+  html.dark .ems-modal-shell .bg-zinc-50\/70,
+  html.dark .ems-modal-shell .bg-zinc-100 {
+    background-color: #f4f4f5 !important;
+  }
+
+  html.dark main .text-zinc-950,
+  html.dark main .text-zinc-900,
+  html.dark main .text-zinc-800,
+  html.dark main .text-black,
+  html.dark .ems-modal-shell .text-zinc-950,
+  html.dark .ems-modal-shell .text-zinc-900,
+  html.dark .ems-modal-shell .text-zinc-800 {
+    color: #09090b !important;
+  }
+
+  html.dark main .text-zinc-700,
+  html.dark main .text-zinc-600,
+  html.dark main .text-zinc-500,
+  html.dark .ems-modal-shell .text-zinc-700,
+  html.dark .ems-modal-shell .text-zinc-600,
+  html.dark .ems-modal-shell .text-zinc-500 {
+    color: #3f3f46 !important;
+  }
+
+  html.dark main .text-emerald-700,
+  html.dark main .text-emerald-800,
+  html.dark .ems-modal-shell .text-emerald-700,
+  html.dark .ems-modal-shell .text-emerald-800 {
+    color: #065f46 !important;
+  }
+
+  .ems-print-sheet,
+  .ems-print-sheet * {
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  .print\:hidden {
+    display: none !important;
+  }
 }

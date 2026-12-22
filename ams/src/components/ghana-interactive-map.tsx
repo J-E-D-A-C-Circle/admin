@@ -30,6 +30,7 @@ import {
   ExternalLink
 } from 'lucide-react';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/components/ui/card';
+import { escapeHtml } from '@/lib/utils';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -487,11 +488,11 @@ export function GhanaInteractiveMap({
       if (!stats[sta]) {
         stats[sta] = { total: 0, inService: 0, maintenance: 0, missing: 0, fleet: 0 };
       }
-      if (a.status !== 'Obsolete') {
+      if (a.status !== 'Obsolete' && a.status !== 'Auctioned') {
         stats[sta].total++;
-        if (a.status === 'In Service') stats[sta].inService++;
-        if (a.status === 'In Maintenance') stats[sta].maintenance++;
-        if (a.status === 'Missing') stats[sta].missing++;
+        if (a.status === 'Active') stats[sta].inService++;
+        if (a.status === 'Under_Maintenance') stats[sta].maintenance++;
+        if (a.status === 'Damaged') stats[sta].missing++;
         if (a.categoryName === 'Vehicles') stats[sta].fleet++;
       }
     });
@@ -528,18 +529,19 @@ export function GhanaInteractiveMap({
   const regionalAssetStats = useMemo(() => {
     const stats: Record<
       string,
-      { total: number; stations: number; fleet: number; maintenance: number }
+      { total: number; inService: number; stations: number; fleet: number; maintenance: number }
     > = {};
 
     allStationsList.forEach((sta) => {
       const reg = sta.region;
       if (!stats[reg]) {
-        stats[reg] = { total: 0, stations: 0, fleet: 0, maintenance: 0 };
+        stats[reg] = { total: 0, inService: 0, stations: 0, fleet: 0, maintenance: 0 };
       }
       stats[reg].stations++;
       const sStats = stationAssetStats[sta.name];
       if (sStats) {
         stats[reg].total += sStats.total;
+        stats[reg].inService += sStats.inService;
         stats[reg].fleet += sStats.fleet;
         stats[reg].maintenance += sStats.maintenance;
       }
@@ -646,11 +648,11 @@ export function GhanaInteractiveMap({
               const rawName = feature?.properties?.shapeName || '';
               const regName = normalizeRegionName(rawName);
 
-              // Tooltip on hover
+              // Tooltip on hover (escaped)
               const stats = regionalAssetStats[regName] || { total: 0, stations: 0 };
               layer.bindTooltip(
                 `<div class="text-xs font-sans px-1 py-0.5">
-                  <div class="font-bold text-amber-300">${regName} Region</div>
+                  <div class="font-bold text-amber-300">${escapeHtml(regName)} Region</div>
                   <div class="text-[10px] text-slate-300 font-mono mt-0.5">
                     ${stats.total} Assets &bull; ${stats.stations} DVLA Stations
                   </div>
@@ -756,6 +758,30 @@ export function GhanaInteractiveMap({
     });
   }, [selectedRegion]);
 
+  // Rebind region hover tooltips whenever regionalAssetStats or mapReady updates
+  useEffect(() => {
+    if (!geoJsonLayerRef.current || !mapReady) return;
+    geoJsonLayerRef.current.eachLayer((layer: any) => {
+      const rawName = layer?.feature?.properties?.shapeName || '';
+      const regName = normalizeRegionName(rawName);
+      const stats = regionalAssetStats[regName] || { total: 0, stations: 0 };
+      const html = `<div class="text-xs font-sans px-1 py-0.5">
+        <div class="font-bold text-amber-300">${escapeHtml(regName)} Region</div>
+        <div class="text-[10px] text-slate-300 font-mono mt-0.5">
+          ${stats.total} Assets &bull; ${stats.stations} DVLA Stations
+        </div>
+      </div>`;
+      if (typeof layer.setTooltipContent === 'function' && layer.getTooltip && layer.getTooltip()) {
+        layer.setTooltipContent(html);
+      } else if (typeof layer.bindTooltip === 'function') {
+        layer.bindTooltip(html, {
+          sticky: true,
+          className: 'bg-slate-900/95 border border-slate-700 text-slate-100 shadow-xl rounded-md px-2 py-1',
+        });
+      }
+    });
+  }, [regionalAssetStats, mapReady]);
+
   // Update Station Markers when displayedStations or selectedStation changes
   useEffect(() => {
     if (!mapRef.current || !markersLayerRef.current || !LRef.current || !mapReady) return;
@@ -842,11 +868,11 @@ export function GhanaInteractiveMap({
         handleSelectStation(station);
       });
 
-      // Marker Tooltip
+      // Marker Tooltip (escaped)
       marker.bindTooltip(
         `<div class="text-xs font-sans px-1 py-0.5">
           <div class="font-bold text-white flex items-center space-x-1">
-            <span>${station.name}</span>
+            <span>${escapeHtml(station.name)}</span>
             ${isHq ? '<span class="text-[9px] bg-amber-500 text-slate-950 font-black px-1 rounded">HQ</span>' : ''}
           </div>
           <div class="text-[10px] text-emerald-400 font-mono mt-0.5">
@@ -936,7 +962,7 @@ export function GhanaInteractiveMap({
     : null;
 
   const activeRegionStats = selectedRegion
-    ? regionalAssetStats[selectedRegion] || { total: 0, stations: 0, fleet: 0, maintenance: 0 }
+    ? regionalAssetStats[selectedRegion] || { total: 0, inService: 0, stations: 0, fleet: 0, maintenance: 0 }
     : null;
 
   return (
@@ -1189,7 +1215,7 @@ export function GhanaInteractiveMap({
                       ? activeStationStats?.total || 0
                       : selectedRegion
                       ? activeRegionStats?.total || 0
-                      : assets.filter((a) => a.status !== 'Obsolete').length}
+                      : assets.filter((a) => a.status !== 'Obsolete' && a.status !== 'Auctioned').length}
                   </span>
                 </div>
                 <div className="p-2.5 rounded-lg bg-slate-950/80 border border-slate-800">
@@ -1197,7 +1223,9 @@ export function GhanaInteractiveMap({
                   <span className="text-lg font-bold font-mono text-emerald-400 mt-0.5 block">
                     {selectedStation
                       ? activeStationStats?.inService || 0
-                      : assets.filter((a) => a.status === 'In Service').length}
+                      : selectedRegion
+                      ? activeRegionStats?.inService || 0
+                      : assets.filter((a) => a.status === 'Active').length}
                   </span>
                 </div>
                 <div className="p-2.5 rounded-lg bg-slate-950/80 border border-slate-800">
@@ -1207,7 +1235,7 @@ export function GhanaInteractiveMap({
                       ? activeStationStats?.maintenance || 0
                       : selectedRegion
                       ? activeRegionStats?.maintenance || 0
-                      : assets.filter((a) => a.status === 'In Maintenance').length}
+                      : assets.filter((a) => a.status === 'Under_Maintenance').length}
                   </span>
                 </div>
                 <div className="p-2.5 rounded-lg bg-slate-950/80 border border-slate-800">
@@ -1217,7 +1245,9 @@ export function GhanaInteractiveMap({
                       ? activeStationStats?.fleet || 0
                       : selectedRegion
                       ? activeRegionStats?.fleet || 0
-                      : assets.filter((a) => a.categoryName === 'Vehicles').length}
+                      : assets.filter(
+                          (a) => a.categoryName === 'Vehicles' && a.status !== 'Obsolete' && a.status !== 'Auctioned'
+                        ).length}
                   </span>
                 </div>
               </div>
@@ -1236,7 +1266,8 @@ export function GhanaInteractiveMap({
                   <div>
                     <span className="text-[10px] uppercase font-semibold text-slate-500 block">Coordinates</span>
                     <p className="text-slate-400 font-mono text-[11px] mt-0.5">
-                      {selectedStation.lat.toFixed(4)}° N, {selectedStation.lng.toFixed(4)}° W
+                      {Math.abs(selectedStation.lat).toFixed(4)}° {selectedStation.lat >= 0 ? 'N' : 'S'},{' '}
+                      {Math.abs(selectedStation.lng).toFixed(4)}° {selectedStation.lng >= 0 ? 'E' : 'W'}
                     </p>
                   </div>
 

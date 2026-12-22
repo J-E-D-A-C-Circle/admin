@@ -7,3 +7,5 @@ docker-compose*
 Dockerfile
 .dockerignore
 .env*
+backups
+uploads

@@ -4,10 +4,12 @@ import {
   int,
   varchar,
   text,
+  date,
   datetime,
   boolean,
   mysqlEnum,
   decimal,
+  primaryKey,
 } from 'drizzle-orm/mysql-core';
 
 export const roles = mysqlTable('roles', {
@@ -94,6 +96,10 @@ export const assets = mysqlTable('assets', {
   assignedEmployeeId: int('assigned_employee_id').references(() => employees.id),
   status: mysqlEnum('status', ['Active', 'Under_Maintenance', 'Damaged', 'Obsolete', 'Auctioned']).default('Active').notNull(),
   acquisitionDate: datetime('acquisition_date').notNull(),
+  warrantyExpiry: date('warranty_expiry', { mode: 'string' }),
+  insuranceExpiry: date('insurance_expiry', { mode: 'string' }),
+  roadworthyExpiry: date('roadworthy_expiry', { mode: 'string' }),
+  calibrationDueDate: date('calibration_due_date', { mode: 'string' }),
   createdAt: datetime('created_at').default(sql`CURRENT_TIMESTAMP`).notNull(),
   updatedAt: datetime('updated_at').default(sql`CURRENT_TIMESTAMP`).notNull(),
   lastVerificationDate: datetime('last_verification_date'),
@@ -153,12 +159,24 @@ export const auditLogs = mysqlTable('audit_logs', {
 
 export const notifications = mysqlTable('notifications', {
   id: int('id').primaryKey().autoincrement(),
-  type: mysqlEnum('type', ['NewAsset', 'AssetUpdated', 'AssetMissing', 'AssetTransferred', 'VerificationDue', 'VerificationOverdue']).notNull(),
+  type: mysqlEnum('type', ['NewAsset', 'AssetUpdated', 'AssetMissing', 'AssetTransferred', 'VerificationDue', 'VerificationOverdue', 'ComplianceExpiring']).notNull(),
   message: text('message').notNull(),
   assetId: varchar('asset_id', { length: 50 }).references(() => assets.assetId, { onDelete: 'set null' }),
   isRead: boolean('is_read').default(false).notNull(),
   createdAt: datetime('created_at').default(sql`CURRENT_TIMESTAMP`).notNull(),
 });
+
+export const notificationReads = mysqlTable(
+  'notification_reads',
+  {
+    notificationId: int('notification_id').notNull().references(() => notifications.id, { onDelete: 'cascade' }),
+    userId: int('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+    readAt: datetime('read_at').default(sql`CURRENT_TIMESTAMP`).notNull(),
+  },
+  (table) => ({
+    pk: primaryKey({ columns: [table.notificationId, table.userId] }),
+  })
+);
 
 export const disposals = mysqlTable('disposals', {
   id: int('id').primaryKey().autoincrement(),
@@ -178,6 +196,8 @@ export const maintenanceSchedules = mysqlTable('maintenance_schedules', {
   serviceDate: datetime('service_date').notNull(),
   nextServiceDueDate: datetime('next_service_due_date'),
   odometerReading: int('odometer_reading'),
+  vendorName: varchar('vendor_name', { length: 150 }),
+  repairCostGhs: decimal('repair_cost_ghs', { precision: 14, scale: 2 }),
   serviceNotes: text('service_notes'),
   recordedByUserId: int('recorded_by_user_id').notNull().references(() => users.id),
   createdAt: datetime('created_at').default(sql`CURRENT_TIMESTAMP`).notNull(),

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { api } from '@/lib/api';
 import {
   Search,
@@ -13,6 +13,7 @@ import {
   X,
   ChevronRight,
   Plus,
+  Printer,
 } from 'lucide-react';
 import {
   Select,
@@ -23,11 +24,13 @@ import {
 } from '@/components/ui/select';
 import { TablePagination } from '@/components/ui/table-pagination';
 import { LogoSpinner } from '@/components/ui/logo-spinner';
+import { WaybillModal, type WaybillData } from '@/components/waybill-modal';
 
 type Transfer = {
   id: number;
   assetId: string;
   assetName: string;
+  serialNumber?: string | null;
   fromStation: string;
   toStation: string;
   fromRegion: string;
@@ -74,11 +77,41 @@ export default function TransfersPage() {
   const [showBulkModal, setShowBulkModal] = useState(false);
   const [bulkAssetIds, setBulkAssetIds] = useState('');
   const [expandedTransferId, setExpandedTransferId] = useState<number | null>(null);
+  const [waybillData, setWaybillData] = useState<WaybillData | null>(null);
 
-  const [filteredStations, setFilteredStations] = useState<any[]>([]);
-  const [filteredEmployees, setFilteredEmployees] = useState<any[]>([]);
   const [assetSuggestions, setAssetSuggestions] = useState<any[]>([]);
   const [showSuggestions, setShowSuggestions] = useState(false);
+
+  const filteredStations = useMemo(() => {
+    if (!form.toRegionId || !lookups.stations) return [];
+    return lookups.stations.filter((s: any) => s.regionId === parseInt(form.toRegionId));
+  }, [form.toRegionId, lookups.stations]);
+
+  const filteredEmployees = useMemo(() => {
+    if (!form.toStationId || !lookups.employees) return [];
+    return lookups.employees.filter((e: any) => e.stationId === parseInt(form.toStationId));
+  }, [form.toStationId, lookups.employees]);
+
+  const openTransferWaybill = (entry: Transfer) => {
+    setWaybillData({
+      referenceNo: `DVLA-WB-${String(entry.id).padStart(5, '0')}`,
+      assetId: entry.assetId,
+      assetName: entry.assetName,
+      serialNumber: entry.serialNumber || null,
+      fromRegion: entry.fromRegion,
+      fromStation: entry.fromStation,
+      fromDepartment: entry.fromDepartment,
+      fromCustodian: entry.previousEmployee || 'Unassigned',
+      toRegion: entry.toRegion,
+      toStation: entry.toStation,
+      toDepartment: entry.toDepartment,
+      toCustodian: entry.newEmployee || 'Unassigned',
+      reason: entry.reason,
+      date: entry.transferDate,
+      authorizedBy: entry.transferredBy || 'DVLA Officer',
+      mode: 'transfer',
+    });
+  };
 
   // Quick Add Employee modal state
   const [showEmployeeModal, setShowEmployeeModal] = useState(false);
@@ -221,20 +254,6 @@ export default function TransfersPage() {
     }
   };
 
-  useEffect(() => {
-    if (form.toRegionId && lookups.stations) {
-      setFilteredStations(lookups.stations.filter((s: any) => s.regionId === parseInt(form.toRegionId)));
-      setForm((prev) => ({ ...prev, toStationId: '', newEmployeeId: '' }));
-    }
-  }, [form.toRegionId, lookups.stations]);
-
-  useEffect(() => {
-    if (form.toStationId && lookups.employees) {
-      setFilteredEmployees(lookups.employees.filter((e: any) => e.stationId === parseInt(form.toStationId)));
-      setForm((prev) => ({ ...prev, newEmployeeId: '' }));
-    }
-  }, [form.toStationId, lookups.employees]);
-
   const fetchTransfers = async () => {
     setLoading(true);
     try {
@@ -263,12 +282,12 @@ export default function TransfersPage() {
         newEmployeeId: form.newEmployeeId ? parseInt(form.newEmployeeId) : null,
         reason: form.reason,
       });
-      setSuccessMsg('Transfer initiated and pending approval.');
+      setSuccessMsg('Transfer completed and asset location updated.');
       setShowModal(false);
       setForm({ assetId: '', toRegionId: '', toStationId: '', toDepartmentId: '', newEmployeeId: '', reason: '' });
       fetchTransfers();
     } catch (err: any) {
-      setError(err.message || 'Failed to initiate transfer.');
+      setError(err.message || 'Failed to record transfer.');
     } finally {
       setSubmitting(false);
     }
@@ -290,7 +309,7 @@ export default function TransfersPage() {
         newEmployeeId: form.newEmployeeId ? parseInt(form.newEmployeeId) : null,
         reason: form.reason,
       });
-      setSuccessMsg(`Bulk transfers initiated for ${ids.length} assets.`);
+      setSuccessMsg(`Bulk transfer completed for ${ids.length} asset(s) and locations updated.`);
       setShowBulkModal(false);
       setForm({ assetId: '', toRegionId: '', toStationId: '', toDepartmentId: '', newEmployeeId: '', reason: '' });
       setBulkAssetIds('');
@@ -313,7 +332,7 @@ export default function TransfersPage() {
   const canTransfer = userRole === 'Super Admin' || userRole === 'Asset Officer';
 
   return (
-    <div className="space-y-5">
+    <div className={`space-y-5 ${waybillData ? 'print:hidden' : ''}`}>
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
@@ -408,6 +427,14 @@ export default function TransfersPage() {
                   <div className="text-[10px] text-slate-400">
                     {t.transferredBy || 'System'}{t.transferredByUsername ? ` (@${t.transferredByUsername})` : ''} • {new Date(t.transferDate).toLocaleString()}
                   </div>
+                  <button
+                    type="button"
+                    onClick={() => openTransferWaybill(t)}
+                    className="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-[11px] font-semibold text-amber-400 inline-flex items-center space-x-1 cursor-pointer"
+                  >
+                    <Printer className="w-3 h-3" />
+                    <span>Waybill</span>
+                  </button>
                 </div>
               </div>
             ))}
@@ -426,18 +453,19 @@ export default function TransfersPage() {
                   <th className="px-4 py-3 text-left text-xs font-semibold text-slate-400 uppercase tracking-wider">Status</th>
                   <th className="px-4 py-3 text-left text-xs font-semibold text-slate-400 uppercase tracking-wider">Date</th>
                   <th className="px-4 py-3 text-left text-xs font-semibold text-slate-400 uppercase tracking-wider">By</th>
+                  <th className="px-4 py-3 text-right text-xs font-semibold text-slate-400 uppercase tracking-wider">Waybill</th>
                 </tr>
               </thead>
               <tbody>
                 {loading ? (
                   <tr>
-                    <td colSpan={8} className="px-4 py-14 text-center">
+                    <td colSpan={9} className="px-4 py-14 text-center">
                       <LogoSpinner size="sm" label="Loading asset transfers..." />
                     </td>
                   </tr>
                 ) : transfers.length === 0 ? (
                   <tr>
-                    <td colSpan={8} className="px-4 py-16 text-center text-slate-500">
+                    <td colSpan={9} className="px-4 py-16 text-center text-slate-500">
                       No transfers found.
                     </td>
                   </tr>
@@ -490,13 +518,24 @@ export default function TransfersPage() {
                             {new Date(t.transferDate).toLocaleDateString()}
                           </td>
                           <td className="px-4 py-3 text-slate-400 text-xs">{t.transferredBy || 'System'}</td>
+                          <td className="px-4 py-3 text-right" onClick={(e) => e.stopPropagation()}>
+                            <button
+                              type="button"
+                              onClick={() => openTransferWaybill(t)}
+                              title="Print Asset Handover Waybill"
+                              className="inline-flex items-center space-x-1 px-2.5 py-1 rounded-md bg-amber-500/10 hover:bg-amber-500 text-amber-400 hover:text-slate-950 border border-amber-500/30 text-[11px] font-semibold transition-colors cursor-pointer"
+                            >
+                              <Printer className="w-3 h-3" />
+                              <span>Waybill</span>
+                            </button>
+                          </td>
                         </tr>
 
                         {isExpanded && (() => {
                           const trail = Array.isArray(t.trail) && t.trail.length > 0 ? t.trail : [t];
                           return (
                             <tr className="bg-slate-950/60 border-t border-slate-800/40">
-                              <td colSpan={8} className="px-6 py-4">
+                              <td colSpan={9} className="px-6 py-4">
                                 <div className="rounded-lg border border-slate-800 bg-slate-900/70 p-4 space-y-3">
                                   <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-800 text-xs">
                                     <div className="flex items-center space-x-2">
@@ -580,9 +619,19 @@ export default function TransfersPage() {
                                             </div>
                                           </div>
 
-                                          <div className="pt-1.5 border-t border-slate-800/60 text-[10px] text-slate-500 truncate">
-                                            By: <span className="text-slate-300">{entry.transferredBy || 'System'}</span>
-                                            {entry.transferredByUsername ? ` (@${entry.transferredByUsername})` : ''}
+                                          <div className="pt-1.5 border-t border-slate-800/60 flex items-center justify-between gap-2 text-[10px] text-slate-500">
+                                            <span className="truncate">
+                                              By: <span className="text-slate-300">{entry.transferredBy || 'System'}</span>
+                                              {entry.transferredByUsername ? ` (@${entry.transferredByUsername})` : ''}
+                                            </span>
+                                            <button
+                                              type="button"
+                                              onClick={() => openTransferWaybill(entry)}
+                                              className="inline-flex items-center space-x-1 text-amber-400 hover:text-amber-300 font-semibold shrink-0 cursor-pointer"
+                                            >
+                                              <Printer className="w-3 h-3" />
+                                              <span>Waybill</span>
+                                            </button>
                                           </div>
                                         </div>
                                       );
@@ -722,7 +771,9 @@ export default function TransfersPage() {
                   <label className={labelClass}>Destination Region *</label>
                   <Select
                     value={form.toRegionId}
-                    onValueChange={(val) => updateForm('toRegionId', val)}
+                    onValueChange={(val) =>
+                      setForm((prev) => ({ ...prev, toRegionId: val, toStationId: '', newEmployeeId: '' }))
+                    }
                   >
                     <SelectTrigger className="w-full">
                       <SelectValue placeholder="Select region" />
@@ -738,7 +789,9 @@ export default function TransfersPage() {
                   <label className={labelClass}>Destination Station *</label>
                   <Select
                     value={form.toStationId}
-                    onValueChange={(val) => updateForm('toStationId', val)}
+                    onValueChange={(val) =>
+                      setForm((prev) => ({ ...prev, toStationId: val, newEmployeeId: '' }))
+                    }
                     disabled={!form.toRegionId}
                   >
                     <SelectTrigger className="w-full">
@@ -853,7 +906,12 @@ export default function TransfersPage() {
               <div className="grid grid-cols-2 gap-4">
                 <div>
                   <label className={labelClass}>Destination Region *</label>
-                  <Select value={form.toRegionId} onValueChange={(val) => updateForm('toRegionId', val)}>
+                  <Select
+                    value={form.toRegionId}
+                    onValueChange={(val) =>
+                      setForm((prev) => ({ ...prev, toRegionId: val, toStationId: '', newEmployeeId: '' }))
+                    }
+                  >
                     <SelectTrigger className="w-full"><SelectValue placeholder="Select region" /></SelectTrigger>
                     <SelectContent>
                       {lookups.regions?.map((r: any) => (<SelectItem key={r.id} value={String(r.id)}>{r.name}</SelectItem>))}
@@ -862,7 +920,13 @@ export default function TransfersPage() {
                 </div>
                 <div>
                   <label className={labelClass}>Destination Station *</label>
-                  <Select value={form.toStationId} onValueChange={(val) => updateForm('toStationId', val)} disabled={!form.toRegionId}>
+                  <Select
+                    value={form.toStationId}
+                    onValueChange={(val) =>
+                      setForm((prev) => ({ ...prev, toStationId: val, newEmployeeId: '' }))
+                    }
+                    disabled={!form.toRegionId}
+                  >
                     <SelectTrigger className="w-full"><SelectValue placeholder="Select station" /></SelectTrigger>
                     <SelectContent>
                       {filteredStations.map((s: any) => (<SelectItem key={s.id} value={String(s.id)}>{s.name}</SelectItem>))}
@@ -1072,6 +1136,9 @@ export default function TransfersPage() {
           </div>
         </div>
       )}
+
+      {/* Printable Transfer Waybill Modal */}
+      <WaybillModal open={Boolean(waybillData)} data={waybillData} onClose={() => setWaybillData(null)} />
 
     </div>
   );

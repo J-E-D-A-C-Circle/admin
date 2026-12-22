@@ -16,7 +16,7 @@ const createEmployeeSchema = z.object({
 
 export async function GET(req: NextRequest) {
   try {
-    const caller = verifyAuth(req);
+    const caller = await verifyAuth(req);
     if (!caller) return unauthorizedResponse();
 
     const rows = await db
@@ -45,7 +45,7 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   try {
-    const caller = verifyAuth(req);
+    const caller = await verifyAuth(req);
     if (!caller) return unauthorizedResponse();
     if (caller.role !== 'Super Admin' && caller.role !== 'Asset Officer') {
       return forbiddenResponse('Only Super Admins and Asset Officers can manage employees');

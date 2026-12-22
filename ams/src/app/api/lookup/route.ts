@@ -7,7 +7,7 @@ import { ensureSchema } from '@/lib/ensureSchema';
 
 export async function GET(req: NextRequest) {
   try {
-    const caller = verifyAuth(req);
+    const caller = await verifyAuth(req);
     if (!caller) return unauthorizedResponse();
     await ensureSchema();
 

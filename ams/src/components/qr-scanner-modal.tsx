@@ -5,30 +5,11 @@ import { createPortal } from 'react-dom';
 import { useRouter } from 'next/navigation';
 import { Html5Qrcode } from 'html5-qrcode';
 import { QrCode, X, Camera, AlertCircle, ArrowRight } from 'lucide-react';
+import { extractAssetIdFromQr } from '@/lib/utils';
 
 interface QrScannerModalProps {
   open: boolean;
   onClose: () => void;
-}
-
-function extractAssetId(decodedText: string): string | null {
-  const trimmed = decodedText.trim();
-  if (!trimmed) return null;
-
-  try {
-    if (trimmed.startsWith('http://') || trimmed.startsWith('https://')) {
-      const url = new URL(trimmed);
-      const match = url.pathname.match(/\/assets\/([^/?#]+)/i);
-      if (match?.[1]) return decodeURIComponent(match[1]);
-    }
-  } catch {
-    // Fallback to path/raw ID parsing
-  }
-
-  const pathMatch = trimmed.match(/\/assets\/([^/?#]+)/i);
-  if (pathMatch?.[1]) return decodeURIComponent(pathMatch[1]);
-
-  return trimmed;
 }
 
 export function QrScannerModal({ open, onClose }: QrScannerModalProps) {
@@ -71,7 +52,7 @@ export function QrScannerModal({ open, onClose }: QrScannerModalProps) {
           { facingMode: 'environment' },
           { fps: 10, qrbox: { width: 230, height: 230 } },
           async (decodedText) => {
-            const assetId = extractAssetId(decodedText);
+            const assetId = extractAssetIdFromQr(decodedText);
             if (!assetId) return;
             await stopScanner();
             onClose();
@@ -103,7 +84,7 @@ export function QrScannerModal({ open, onClose }: QrScannerModalProps) {
 
   const handleManualSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    const assetId = extractAssetId(manualId);
+    const assetId = extractAssetIdFromQr(manualId);
     if (!assetId) return;
     onClose();
     router.push(`/assets/${encodeURIComponent(assetId)}`);

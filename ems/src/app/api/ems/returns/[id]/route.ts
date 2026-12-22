@@ -12,11 +12,18 @@ type Ctx = { params: Promise<{ id: string }> };
 
 export async function PUT(req: NextRequest, { params }: Ctx) {
   try {
-    const a = emsAuth(req, (p) => p.canApproveReturn || p.canManageUsers, 'Only Director Administration HQ or Super Admin can approve or unlock monthly returns');
+    const a = emsAuth(
+      req,
+      (p) => p.canApproveReturn,
+      'Only Director Administration HQ or Super Admin can approve or unlock monthly returns'
+    );
     if (a instanceof NextResponse) return a;
 
     const { id } = await params;
-    const returnId = parseInt(id);
+    const returnId = Number(id);
+    if (!Number.isInteger(returnId) || returnId <= 0) {
+      return NextResponse.json({ message: 'Invalid monthly return ID' }, { status: 400 });
+    }
 
     const [ret] = await db
       .select({
@@ -40,16 +47,26 @@ export async function PUT(req: NextRequest, { params }: Ctx) {
     const now = new Date();
 
     if (action === 'unlock') {
-      const isSuperAdmin = a.user.role === 'Super Admin' || a.user.role === 'Super_Admin';
-      if (!isSuperAdmin) {
+      if (!a.perms.canUnlockReturn) {
         return NextResponse.json(
-          { message: 'Access Denied. Only the Super Administrator has authority to unlock a finalized return.' },
+          { message: 'Access Denied. Only the Super Administrator has authority to unlock a submitted or approved return.' },
           { status: 403 }
         );
       }
-      const unlockReason = (body.unlockReason || body.reason || '').trim();
-      if (!unlockReason) {
-        return NextResponse.json({ message: 'A reason is mandatory when unlocking a return for correction.' }, { status: 400 });
+
+      if (ret.status !== 'Submitted' && ret.status !== 'Approved') {
+        return NextResponse.json(
+          { message: `Only Submitted or Approved returns can be unlocked. Current status: ${ret.status}.` },
+          { status: 409 }
+        );
+      }
+
+      const unlockReason = String(body.unlockReason || body.reason || '').trim();
+      if (unlockReason.length < 5) {
+        return NextResponse.json(
+          { message: 'A clear justification (at least 5 characters) is mandatory when unlocking a return.' },
+          { status: 400 }
+        );
       }
 
       await db
@@ -69,8 +86,7 @@ export async function PUT(req: NextRequest, { params }: Ctx) {
         `Unlocked return #${returnId} (${monthLabel(ret.year, ret.month)}): ${unlockReason}`
       );
 
-      // Notify the station officer
-      const officers = await findUsersByRoleAtStation(ret.stationId, ['EMS_Admin_Officer']);
+      const officers = await findUsersByRoleAtStation(ret.stationId, ['EMS_Admin_Officer', 'EMS_Manager']);
       await notifyUsers(
         officers,
         'ReturnUnlocked',
@@ -84,7 +100,13 @@ export async function PUT(req: NextRequest, { params }: Ctx) {
         status: 'Unlocked',
       });
     } else {
-      // Approve
+      if (ret.status !== 'Submitted') {
+        return NextResponse.json(
+          { message: `Only Submitted returns can be approved. Current status: ${ret.status}.` },
+          { status: 409 }
+        );
+      }
+
       await db
         .update(r)
         .set({
@@ -102,7 +124,6 @@ export async function PUT(req: NextRequest, { params }: Ctx) {
         `Approved return #${returnId} (${monthLabel(ret.year, ret.month)})`
       );
 
-      // Notify the station officer
       const officers = await findUsersByRoleAtStation(ret.stationId, ['EMS_Admin_Officer', 'EMS_Manager']);
       await notifyUsers(
         officers,
@@ -117,7 +138,7 @@ export async function PUT(req: NextRequest, { params }: Ctx) {
         status: 'Approved',
       });
     }
-  } catch (err: any) {
+  } catch (err) {
     return serverError(err, 'approve or unlock monthly return');
   }
 }

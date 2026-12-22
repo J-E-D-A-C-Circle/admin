@@ -2,11 +2,23 @@
 import { z } from 'zod';
 import fs from 'fs';
 import path from 'path';
-import { EMS_PURPOSES, RECEIPT_REQUIRED, ALLOWED_RECEIPT_MIME } from '@/lib/ems-constants';
+import { RECEIPT_REQUIRED, ALLOWED_RECEIPT_MIME } from '@/lib/ems-constants';
 import { parseDateOnly } from '@/lib/ems-server';
 
-export const RECEIPT_DIR = path.join(process.cwd(), 'uploads', 'ems');
+export function getReceiptDir(): string {
+  if (process.env.RECEIPT_DIR) {
+    return path.resolve(/*turbopackIgnore: true*/ process.env.RECEIPT_DIR);
+  }
+  return path.join(/*turbopackIgnore: true*/ process.cwd(), 'uploads', 'ems');
+}
+
+export const RECEIPT_DIR = getReceiptDir();
 export const RECEIPT_FILE_RE = /^[a-f0-9]{32}\.(jpg|png|pdf)$/;
+
+export function resolveReceiptPath(fileName: string): string {
+  const safeName = path.basename(fileName);
+  return path.join(/*turbopackIgnore: true*/ getReceiptDir(), safeName);
+}
 
 const receiptSchema = z.object({
   file: z.string().regex(RECEIPT_FILE_RE, 'Invalid receipt file'),
@@ -56,7 +68,7 @@ export function validateDispatchInput(body: unknown): ValidatedDispatch {
   if (date.getTime() > endOfToday.getTime()) return { ok: false, message: 'Date of dispatch cannot be in the future' };
 
   if (RECEIPT_REQUIRED && !data.receipt) return { ok: false, message: 'Please upload the receipt (JPG, PNG or PDF, max 5MB)' };
-  if (data.receipt && !fs.existsSync(path.join(RECEIPT_DIR, data.receipt.file))) {
+  if (data.receipt && !fs.existsSync(resolveReceiptPath(data.receipt.file))) {
     return { ok: false, message: 'Uploaded receipt could not be found, please upload it again' };
   }
 

@@ -53,9 +53,37 @@ export const EMS_DB_ROLES = [
 
 export const EMS_DB_ROLE_NAMES: string[] = EMS_DB_ROLES.map((r) => r.name);
 
-/** Maps a JWT role string to a short human label. */
+/** Normalizes DB role names (e.g. EMS_Admin_Officer) or JWT role names to canonical EMS_ROLES values. */
+export function normalizeEmsRole(roleName?: string | null): string {
+  if (!roleName) return '';
+  const cleaned = roleName.trim();
+  switch (cleaned) {
+    case 'Super_Admin':
+    case 'Super Admin':
+      return EMS_ROLES.SUPER;
+    case 'EMS_IT_Admin':
+    case 'EMS IT Admin':
+      return EMS_ROLES.IT;
+    case 'EMS_Admin_Officer':
+    case 'EMS Admin Officer':
+      return EMS_ROLES.OFFICER;
+    case 'EMS_Manager':
+    case 'EMS Manager':
+      return EMS_ROLES.MANAGER;
+    case 'EMS_Director':
+    case 'EMS Director':
+      return EMS_ROLES.DIRECTOR;
+    case 'EMS_Finance_Audit':
+    case 'EMS Finance Audit':
+      return EMS_ROLES.FINANCE;
+    default:
+      return cleaned.replace(/_/g, ' ');
+  }
+}
+
+/** Maps a JWT or DB role string to a short human label. */
 export function emsRoleLabel(role?: string | null): string {
-  switch (role) {
+  switch (normalizeEmsRole(role)) {
     case EMS_ROLES.SUPER: return 'Super Admin';
     case EMS_ROLES.IT: return 'IT Admin';
     case EMS_ROLES.OFFICER: return 'Admin Officer';
@@ -69,6 +97,8 @@ export function emsRoleLabel(role?: string | null): string {
 export interface EmsPerms {
   /** Has any access to the EMS module. */
   isEms: boolean;
+  /** Read-only Finance / Audit role. */
+  isFinanceAudit: boolean;
   /** Data is limited to the user's own office (station). */
   isOfficeScoped: boolean;
   canViewDispatches: boolean;
@@ -77,16 +107,19 @@ export interface EmsPerms {
   canVerify: boolean;
   canSubmitReturn: boolean;
   canApproveReturn: boolean;
+  canUnlockReturn: boolean;
   canViewReturns: boolean;
   canViewCompliance: boolean;
   canViewReports: boolean;
   canViewConsolidated: boolean;
   canViewAudit: boolean;
   canManageUsers: boolean;
+  canManageCms: boolean;
 }
 
 const NO_ACCESS: EmsPerms = {
   isEms: false,
+  isFinanceAudit: false,
   isOfficeScoped: false,
   canViewDispatches: false,
   canCreateDispatch: false,
@@ -94,21 +127,23 @@ const NO_ACCESS: EmsPerms = {
   canVerify: false,
   canSubmitReturn: false,
   canApproveReturn: false,
+  canUnlockReturn: false,
   canViewReturns: false,
   canViewCompliance: false,
   canViewReports: false,
   canViewConsolidated: false,
   canViewAudit: false,
   canManageUsers: false,
+  canManageCms: false,
 };
 
 /**
  * Role -> permission matrix (SRS section 4, "User Roles").
  * Segregation of duties: Super Admin / Director oversee and approve but never create or verify entries;
- * IT Admin can see data but can never change money figures.
+ * IT Admin can see data but can never change money figures; Finance/Audit is strictly read/export only.
  */
 export function emsPerms(role?: string | null): EmsPerms {
-  switch (role) {
+  switch (normalizeEmsRole(role)) {
     case EMS_ROLES.SUPER:
       return {
         ...NO_ACCESS,
@@ -116,11 +151,13 @@ export function emsPerms(role?: string | null): EmsPerms {
         canViewDispatches: true,
         canViewReturns: true,
         canApproveReturn: true,
+        canUnlockReturn: true,
         canViewCompliance: true,
         canViewReports: true,
         canViewConsolidated: true,
         canViewAudit: true,
         canManageUsers: true,
+        canManageCms: true,
       };
     case EMS_ROLES.IT:
       return {
@@ -131,6 +168,7 @@ export function emsPerms(role?: string | null): EmsPerms {
         canViewCompliance: true,
         canViewAudit: true,
         canManageUsers: true,
+        canManageCms: true,
       };
     case EMS_ROLES.OFFICER:
       return {
@@ -143,6 +181,7 @@ export function emsPerms(role?: string | null): EmsPerms {
         canSubmitReturn: true,
         canViewReturns: true,
         canViewReports: true,
+        canManageCms: true,
       };
     case EMS_ROLES.MANAGER:
       return {
@@ -153,6 +192,7 @@ export function emsPerms(role?: string | null): EmsPerms {
         canVerify: true,
         canViewReturns: true,
         canViewReports: true,
+        canManageCms: true,
       };
     case EMS_ROLES.DIRECTOR:
       return {
@@ -166,17 +206,20 @@ export function emsPerms(role?: string | null): EmsPerms {
         canViewConsolidated: true,
         canViewAudit: true,
         canManageUsers: true,
+        canManageCms: true,
       };
     case EMS_ROLES.FINANCE:
       return {
         ...NO_ACCESS,
         isEms: true,
+        isFinanceAudit: true,
         canViewDispatches: true,
         canViewReturns: true,
         canViewCompliance: true,
         canViewReports: true,
         canViewConsolidated: true,
         canViewAudit: true,
+        canManageCms: false,
       };
     default:
       return NO_ACCESS;
@@ -194,12 +237,12 @@ export const MONTH_NAMES = [
 export const MONTH_SHORT = MONTH_NAMES.map((m) => m.slice(0, 3));
 
 export function monthLabel(year: number, month: number): string {
-  return `${MONTH_NAMES[month - 1]} ${year}`;
+  return `${MONTH_NAMES[month - 1] || 'Month'} ${year}`;
 }
 
 /** Deadline for the return of (year, month 1-12): the 5th of the next month, end of day. */
-export function returnDeadline(year: number, month: number): Date {
-  return new Date(year, month, RETURN_DEADLINE_DAY, 23, 59, 59, 999);
+export function returnDeadline(year: number, month: number, cutoffDay: number = RETURN_DEADLINE_DAY): Date {
+  return new Date(year, month, cutoffDay, 23, 59, 59, 999);
 }
 
 /** Month before `d` (month is 1-12). */

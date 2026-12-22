@@ -1,6 +1,7 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import Link from 'next/link';
 import { api } from '@/lib/api';
 import {
   Upload,
@@ -12,6 +13,7 @@ import {
   Play,
   X,
   FileWarning,
+  ShieldAlert,
 } from 'lucide-react';
 
 export default function ImportPage() {
@@ -22,15 +24,26 @@ export default function ImportPage() {
   const [successMsg, setSuccessMsg] = useState<string>('');
   const [errorMsg, setErrorMsg] = useState<string>('');
   const [loading, setLoading] = useState<boolean>(false);
+  const [isDragging, setIsDragging] = useState<boolean>(false);
+  const [userRole, setUserRole] = useState<string>('');
 
-  // CSV Template downloader
+  useEffect(() => {
+    try {
+      const u = localStorage.getItem('dams_user');
+      if (u) setUserRole(JSON.parse(u).role || '');
+    } catch {}
+  }, []);
+
+  const canImport = userRole === 'Super Admin' || userRole === 'Asset Officer';
+
+  // CSV Template downloader using real seeded DVLA taxonomy names
   const downloadTemplate = () => {
     const csvContent =
-      'assetId,name,category,subcategory,brand,model,serialNumber,description,region,station,department,assignedEmployeeId,status,acquisitionDate\n' +
-      'DVLA-LAP-9092,HP ProBook 450 G8,Computers,Laptops,HP,ProBook,SER998811,,Greater Accra,Accra Main,ICT,,Active,2026-01-15\n' +
-      'DVLA-PRN-1011,HP LaserJet Pro,Printers,Laser Printers,HP,LaserJet,SER443322,,Greater Accra,Accra Main,Human Resource,,Active,2026-02-10\n';
+      'assetId,name,category,subcategory,brand,model,serialNumber,purchaseValue,description,region,station,department,subLocation,assignedEmployeeId,status,acquisitionDate\n' +
+      ',HP ProBook 450 G10,IT Equipment,Laptop,HP,ProBook 450 G10,SER-IMPORT-998811,14500.00,Staff workstation laptop,Greater Accra,Accra Main (37),IT & Technical Support,Block A Room 104,,Active,2026-01-15\n' +
+      ',HP LaserJet Pro 4003dn,IT Equipment,Printer,HP,LaserJet Pro 4003dn,SER-IMPORT-443322,6200.00,Shared office printer,Greater Accra,Accra Main (37),Administration,Registry Desk,,Active,2026-02-10\n';
 
-    const blob = new Blob([csvContent], { type: 'text/csv' });
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
@@ -39,10 +52,11 @@ export default function ImportPage() {
     URL.revokeObjectURL(url);
   };
 
-  // Parsing CSV manually or utilizing a clean parser helper
-  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
+  const processFile = (file: File) => {
+    if (!file.name.toLowerCase().endsWith('.csv') && file.type !== 'text/csv') {
+      setErrorMsg('Please upload a valid .csv file.');
+      return;
+    }
 
     setFileName(file.name);
     setErrorMsg('');
@@ -51,17 +65,50 @@ export default function ImportPage() {
 
     const reader = new FileReader();
     reader.onload = (event) => {
-      const text = event.target?.result as string;
+      const text = (event.target?.result as string) || '';
       setFileContent(text);
       parseCSV(text);
     };
     reader.readAsText(file);
   };
 
+  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    processFile(file);
+  };
+
+  const handleDragOver = (e: React.DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (!isDragging) setIsDragging(true);
+  };
+
+  const handleDragLeave = (e: React.DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setIsDragging(false);
+  };
+
+  const handleDrop = (e: React.DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setIsDragging(false);
+    const file = e.dataTransfer.files?.[0];
+    if (file) {
+      processFile(file);
+    }
+  };
+
   const parseCSV = (text: string) => {
-    const lines = text.split('\n').map((line) => line.trim()).filter((line) => line.length > 0);
+    const lines = text
+      .replace(/^\uFEFF/, '')
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .filter((line) => line.length > 0);
     if (lines.length < 2) {
-      setErrorMsg('The uploaded file is empty or does not contain data.');
+      setErrorMsg('The uploaded file is empty or does not contain data rows.');
+      setParsedRows([]);
       return;
     }
 
@@ -69,34 +116,34 @@ export default function ImportPage() {
     const rows = [];
     const localErrors: string[] = [];
 
-    // Check headers compatibility
     const requiredHeaders = ['name', 'category', 'subcategory', 'serialNumber', 'region', 'station', 'department'];
     const missingHeaders = requiredHeaders.filter((req) => !headers.includes(req));
 
     if (missingHeaders.length > 0) {
       setErrorMsg(`Missing required headers: ${missingHeaders.join(', ')}`);
+      setParsedRows([]);
       return;
     }
 
     const seenSerials = new Set<string>();
+    const seenAssetIds = new Set<string>();
 
     for (let i = 1; i < lines.length; i++) {
       const line = lines[i];
-      // Simple parse accounting for commas inside quotes can be done, but a simple split works for standard cases
-      // If we need a slightly more robust splitter:
-      const values = line.split(/,(?=(?:(?:[^"]*"){2})*[^"]*$)/).map((v) => v.trim().replace(/^["']|["']$/g, ''));
+      const values = line
+        .split(/,(?=(?:(?:[^"]*"){2})*[^"]*$)/)
+        .map((v) => v.trim().replace(/^["']|["']$/g, '').replace(/""/g, '"'));
 
       if (values.length < headers.length) {
         localErrors.push(`Row ${i}: Column count mismatch (expected ${headers.length}, got ${values.length})`);
         continue;
       }
 
-      const row: any = {};
+      const row: Record<string, string> = {};
       headers.forEach((header, index) => {
         row[header] = values[index] || '';
       });
 
-      // Quick validate
       const rowNum = i;
       requiredHeaders.forEach((req) => {
         if (!row[req]) {
@@ -105,10 +152,22 @@ export default function ImportPage() {
       });
 
       if (row.serialNumber) {
-        if (seenSerials.has(row.serialNumber.toLowerCase())) {
+        const snKey = row.serialNumber.toLowerCase();
+        if (seenSerials.has(snKey)) {
           localErrors.push(`Row ${rowNum}: Duplicate serial number "${row.serialNumber}" within file`);
         } else {
-          seenSerials.add(row.serialNumber.toLowerCase());
+          seenSerials.add(snKey);
+        }
+      }
+
+      if (row.assetId) {
+        const idKey = row.assetId.toLowerCase();
+        if (/\s/.test(row.assetId)) {
+          localErrors.push(`Row ${rowNum}: Asset ID "${row.assetId}" must not contain spaces`);
+        } else if (seenAssetIds.has(idKey)) {
+          localErrors.push(`Row ${rowNum}: Duplicate Asset ID "${row.assetId}" within file`);
+        } else {
+          seenAssetIds.add(idKey);
         }
       }
 
@@ -131,12 +190,13 @@ export default function ImportPage() {
       setParsedRows([]);
       setFileName('');
       setFileContent('');
+      setValidationErrors([]);
     } catch (err: any) {
-      if (err.errors && Array.isArray(err.errors)) {
-        setValidationErrors(err.errors);
-        setErrorMsg('Import failed due to database or validation errors below.');
+      if (err?.errors && Array.isArray(err.errors) && err.errors.length > 0) {
+        setValidationErrors(err.errors.map((e: any) => (typeof e === 'string' ? e : e.message || JSON.stringify(e))));
+        setErrorMsg('Import failed due to database or validation errors listed below.');
       } else {
-        setErrorMsg(err.message || 'Import failed.');
+        setErrorMsg(err?.message || 'Import failed.');
       }
     } finally {
       setLoading(false);
@@ -152,7 +212,23 @@ export default function ImportPage() {
     setSuccessMsg('');
   };
 
-  const labelClass = 'block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-1.5';
+  if (userRole && !canImport) {
+    return (
+      <div className="max-w-xl mx-auto mt-16 p-8 bg-slate-900 border border-slate-800 rounded-2xl text-center space-y-4">
+        <ShieldAlert className="w-10 h-10 text-amber-400 mx-auto" />
+        <h1 className="text-xl font-bold text-white">Read-Only Access</h1>
+        <p className="text-sm text-slate-400">
+          Your role (<span className="font-semibold text-slate-200">{userRole}</span>) does not have permission to bulk-import assets.
+        </p>
+        <Link
+          href="/assets"
+          className="inline-flex items-center px-4 py-2 bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold rounded-lg text-sm"
+        >
+          Return to Asset Registry
+        </Link>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6 max-w-5xl mx-auto">
@@ -162,10 +238,11 @@ export default function ImportPage() {
           <p className="text-sm text-slate-400">Import assets from a CSV file into the database in bulk</p>
         </div>
         <button
+          type="button"
           onClick={downloadTemplate}
-          className="flex items-center space-x-2 px-4 py-2 border border-slate-700 hover:bg-slate-800 text-slate-300 font-medium rounded-lg text-sm transition-colors"
+          className="flex items-center space-x-2 px-4 py-2 border border-slate-700 hover:bg-slate-800 text-slate-300 font-medium rounded-lg text-sm transition-colors cursor-pointer"
         >
-          <Download className="w-4.5 h-4.5" />
+          <Download className="w-4 h-4" />
           <span>Download CSV Template</span>
         </button>
       </div>
@@ -184,12 +261,25 @@ export default function ImportPage() {
         </div>
       )}
 
-      {/* File Upload Zone */}
+      {/* File Upload Zone with Drag & Drop */}
       {!fileName ? (
-        <div className="border-2 border-dashed border-slate-800 hover:border-amber-500/50 bg-slate-900/30 hover:bg-slate-900/50 rounded-2xl p-10 text-center transition-all">
-          <Upload className="w-12 h-12 text-slate-500 mx-auto mb-4" />
-          <p className="text-sm font-semibold text-white mb-1">Upload CSV File</p>
-          <p className="text-xs text-slate-500 mb-6">Drag and drop your CSV file here, or click to browse</p>
+        <div
+          onDragOver={handleDragOver}
+          onDragLeave={handleDragLeave}
+          onDrop={handleDrop}
+          className={`border-2 border-dashed rounded-2xl p-10 text-center transition-all ${
+            isDragging
+              ? 'border-amber-500 bg-amber-500/10'
+              : 'border-slate-800 hover:border-amber-500/50 bg-slate-900/30 hover:bg-slate-900/50'
+          }`}
+        >
+          <Upload className={`w-12 h-12 mx-auto mb-4 ${isDragging ? 'text-amber-400' : 'text-slate-500'}`} />
+          <p className="text-sm font-semibold text-white mb-1">
+            {isDragging ? 'Drop your CSV file here' : 'Upload CSV File'}
+          </p>
+          <p className="text-xs text-slate-500 mb-6">
+            Drag and drop your CSV file here, or click to browse (supports purchaseValue, subLocation &amp; status)
+          </p>
           <label className="px-5 py-2.5 bg-slate-900 border border-slate-700 text-slate-300 hover:bg-slate-800 rounded-lg text-sm font-bold cursor-pointer transition-colors">
             Browse Files
             <input type="file" accept=".csv" onChange={handleFileChange} className="hidden" />
@@ -206,7 +296,11 @@ export default function ImportPage() {
               </p>
             </div>
           </div>
-          <button onClick={clearFile} className="p-1.5 hover:bg-slate-800 rounded-lg text-slate-400 hover:text-white transition-colors">
+          <button
+            type="button"
+            onClick={clearFile}
+            className="p-1.5 hover:bg-slate-800 rounded-lg text-slate-400 hover:text-white transition-colors cursor-pointer"
+          >
             <X className="w-5 h-5" />
           </button>
         </div>
@@ -220,9 +314,9 @@ export default function ImportPage() {
             <span>Validation Issues Found ({validationErrors.length})</span>
           </div>
           <p className="text-xs text-slate-400">
-            Please resolve the issues in your file and try uploading again. Duplicate serial numbers or missing lookup associations will block the import process.
+            Please resolve the issues in your file and upload again. Duplicate Asset IDs, duplicate serial numbers, invalid statuses, or unrecognized CMS names will block import.
           </p>
-          <div className="max-h-48 overflow-y-auto border border-red-950 bg-red-950/10 rounded-lg p-3 space-y-1.5 scrollbar">
+          <div className="max-h-56 overflow-y-auto border border-red-950 bg-red-950/10 rounded-lg p-3 space-y-1.5 scrollbar">
             {validationErrors.map((err, i) => (
               <div key={i} className="text-xs text-red-300/90 font-mono">
                 • {err}
@@ -238,9 +332,10 @@ export default function ImportPage() {
           <div className="flex items-center justify-between">
             <h2 className="text-sm font-bold text-white uppercase tracking-wider">File Preview</h2>
             <button
+              type="button"
               onClick={handleImport}
               disabled={loading || validationErrors.length > 0}
-              className="px-5 py-2.5 bg-amber-500 hover:bg-amber-600 disabled:opacity-50 disabled:hover:bg-amber-500 text-slate-950 font-bold rounded-lg text-sm flex items-center space-x-2 transition-colors"
+              className="px-5 py-2.5 bg-amber-500 hover:bg-amber-600 disabled:opacity-50 disabled:hover:bg-amber-500 text-slate-950 font-bold rounded-lg text-sm flex items-center space-x-2 transition-colors cursor-pointer"
             >
               {loading ? (
                 <>
@@ -266,8 +361,8 @@ export default function ImportPage() {
                     <th className="px-3 py-2.5 text-left font-semibold text-slate-400 uppercase tracking-wider">Category</th>
                     <th className="px-3 py-2.5 text-left font-semibold text-slate-400 uppercase tracking-wider">Subcategory</th>
                     <th className="px-3 py-2.5 text-left font-semibold text-slate-400 uppercase tracking-wider">Serial Number</th>
-                    <th className="px-3 py-2.5 text-left font-semibold text-slate-400 uppercase tracking-wider">Region</th>
-                    <th className="px-3 py-2.5 text-left font-semibold text-slate-400 uppercase tracking-wider">Station</th>
+                    <th className="px-3 py-2.5 text-left font-semibold text-slate-400 uppercase tracking-wider">Value (GHS)</th>
+                    <th className="px-3 py-2.5 text-left font-semibold text-slate-400 uppercase tracking-wider">Region / Station</th>
                     <th className="px-3 py-2.5 text-left font-semibold text-slate-400 uppercase tracking-wider">Department</th>
                   </tr>
                 </thead>
@@ -279,8 +374,11 @@ export default function ImportPage() {
                       <td className="px-3 py-2.5 text-slate-300">{row.category}</td>
                       <td className="px-3 py-2.5 text-slate-300">{row.subcategory}</td>
                       <td className="px-3 py-2.5 text-slate-300 font-mono">{row.serialNumber}</td>
-                      <td className="px-3 py-2.5 text-slate-300">{row.region}</td>
-                      <td className="px-3 py-2.5 text-slate-300">{row.station}</td>
+                      <td className="px-3 py-2.5 text-slate-300 font-mono">{row.purchaseValue || '—'}</td>
+                      <td className="px-3 py-2.5 text-slate-300">
+                        {row.station}, {row.region}
+                        {row.subLocation ? ` (${row.subLocation})` : ''}
+                      </td>
                       <td className="px-3 py-2.5 text-slate-300">{row.department}</td>
                     </tr>
                   ))}

@@ -7,7 +7,7 @@ import { ensureSchema } from '@/lib/ensureSchema';
 
 export async function GET(req: NextRequest) {
   try {
-    const caller = verifyAuth(req);
+    const caller = await verifyAuth(req);
     if (!caller) return unauthorizedResponse();
     if (caller.role !== 'Super Admin') return forbiddenResponse('Access restricted to Super Admins');
     await ensureSchema();

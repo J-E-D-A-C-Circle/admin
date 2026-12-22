@@ -2,21 +2,21 @@ services:
   ams-db:
     image: mysql:8.0
     container_name: dams-db
-    restart: always 
+    restart: always
     environment:
-      MYSQL_ROOT_PASSWORD: dams_root_password
-      MYSQL_DATABASE: dams_db
-      MYSQL_USER: dams_user
-      MYSQL_PASSWORD: dams_password
+      MYSQL_ROOT_PASSWORD: ${AMS_DB_ROOT_PASSWORD:-dams_root_password}
+      MYSQL_DATABASE: ${AMS_DB_NAME:-dams_db}
+      MYSQL_USER: ${AMS_DB_USER:-dams_user}
+      MYSQL_PASSWORD: ${AMS_DB_PASSWORD:-dams_password}
     ports:
-      - '3308:3306'
+      - '127.0.0.1:3308:3306'
     volumes:
       - dams_db_data:/var/lib/mysql
       - ./src/db/init.sql:/docker-entrypoint-initdb.d/01_init.sql:ro
     networks:
       - dams-network
     healthcheck:
-      test: [ "CMD-SHELL", "mysqladmin ping -h localhost -u $$MYSQL_USER -p$$MYSQL_PASSWORD" ]
+      test: ["CMD-SHELL", "mysqladmin ping -h localhost -u $$MYSQL_USER -p$$MYSQL_PASSWORD"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -25,13 +25,14 @@ services:
   ams-phpmyadmin:
     image: phpmyadmin/phpmyadmin
     container_name: dams-phpmyadmin
+    profiles: ["tools"]
     restart: always
     ports:
-      - '8080:80'
+      - '127.0.0.1:8080:80'
     environment:
       - PMA_HOST=ams-db
-      - PMA_USER=dams_user
-      - PMA_PASSWORD=dams_password
+      - PMA_USER=${AMS_DB_USER:-dams_user}
+      - PMA_PASSWORD=${AMS_DB_PASSWORD:-dams_password}
     depends_on:
       ams-db:
         condition: service_healthy
@@ -48,12 +49,14 @@ services:
       - '3001:3001'
     environment:
       - HOSTNAME=0.0.0.0
-      - DATABASE_URL=mysql://dams_user:dams_password@ams-db:3306/dams_db
-      - JWT_SECRET=${JWT_SECRET:-super-secure-dvla-dams-jwt-secret-key-2026}
+      - DATABASE_URL=mysql://${AMS_DB_USER:-dams_user}:${AMS_DB_PASSWORD:-dams_password}@ams-db:3306/${AMS_DB_NAME:-dams_db}
+      - JWT_SECRET=${AMS_JWT_SECRET:-${JWT_SECRET:-super-secure-dvla-dams-jwt-secret-key-2026}}
+      - COOKIE_SECURE=${COOKIE_SECURE:-false}
+      - UPLOAD_DIR=/app/uploads
       - PORT=3001
       - NODE_ENV=production
     volumes:
-      - dams_uploads:/app/public/uploads
+      - dams_uploads:/app/uploads
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3001/api/health || exit 1"]
       interval: 15s
@@ -66,6 +69,37 @@ services:
     networks:
       - dams-network
       - dvla-admin-net
+
+  # Daily automatic MySQL backup (gzip dumps in ./backups, 14 days retention)
+  ams-db-backup:
+    image: mysql:8.0
+    container_name: dams-db-backup
+    restart: always
+    environment:
+      MYSQL_PWD: ${AMS_DB_PASSWORD:-dams_password}
+      AMS_DB_USER: ${AMS_DB_USER:-dams_user}
+      AMS_DB_NAME: ${AMS_DB_NAME:-dams_db}
+    volumes:
+      - ./backups:/backups
+    depends_on:
+      ams-db:
+        condition: service_healthy
+    networks:
+      - dams-network
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        while true; do
+          f=/backups/ams_db_$$(date +%Y%m%d_%H%M%S).sql.gz
+          if mysqldump -h ams-db -u "$$AMS_DB_USER" --single-transaction --no-tablespaces "$$AMS_DB_NAME" | gzip > $$f; then
+            echo "AMS Backup written: $$f"
+          else
+            echo "AMS Backup FAILED" >&2
+            rm -f $$f
+          fi
+          find /backups -name 'ams_db_*.sql.gz' -mtime +14 -delete
+          sleep 86400
+        done
 
 volumes:
   dams_db_data:

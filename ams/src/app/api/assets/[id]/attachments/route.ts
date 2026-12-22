@@ -3,14 +3,26 @@ import { z } from 'zod';
 import { db } from '@/db';
 import { assets, assetAttachments, users } from '@/db/schema';
 import { eq, desc, and } from 'drizzle-orm';
-import { verifyAuth, unauthorizedResponse, forbiddenResponse } from '@/lib/auth-helper';
+import {
+  verifyAuth,
+  isInCallerScope,
+  isValidUploadUrl,
+  unauthorizedResponse,
+  forbiddenResponse,
+} from '@/lib/auth-helper';
 import { logAudit } from '@/lib/audit-helper';
 import { ensureSchema } from '@/lib/ensureSchema';
 
 const createAttachmentSchema = z.object({
   fileName: z.string().min(1).max(255),
   docType: z.enum(['Photo', 'Invoice', 'Warranty', 'Other']).default('Photo'),
-  fileUrl: z.string().min(1).max(500),
+  fileUrl: z
+    .string()
+    .min(1)
+    .max(500)
+    .refine((val) => isValidUploadUrl(val), {
+      message: 'Attachment URL must be a valid internal upload path (/api/uploads/...)',
+    }),
   mimeType: z.string().max(100).optional().nullable(),
 });
 
@@ -20,10 +32,21 @@ export async function GET(
 ) {
   try {
     await ensureSchema();
-    const caller = verifyAuth(req);
+    const caller = await verifyAuth(req);
     if (!caller) return unauthorizedResponse();
 
     const { id: assetId } = await params;
+    const [asset] = await db
+      .select({ assetId: assets.assetId, regionId: assets.regionId, stationId: assets.stationId })
+      .from(assets)
+      .where(eq(assets.assetId, assetId))
+      .limit(1);
+    if (!asset) {
+      return NextResponse.json({ message: 'Asset not found' }, { status: 404 });
+    }
+    if (!isInCallerScope(caller, asset)) {
+      return forbiddenResponse('Asset is outside your assigned region/station scope');
+    }
 
     const rows = await db
       .select({
@@ -55,29 +78,39 @@ export async function POST(
 ) {
   try {
     await ensureSchema();
-    const caller = verifyAuth(req);
+    const caller = await verifyAuth(req);
     if (!caller) return unauthorizedResponse();
     if (caller.role !== 'Super Admin' && caller.role !== 'Asset Officer') {
       return forbiddenResponse('Only Super Admins and Asset Officers can upload asset attachments');
     }
 
     const { id: assetId } = await params;
-    const [asset] = await db.select({ assetId: assets.assetId }).from(assets).where(eq(assets.assetId, assetId)).limit(1);
+    const [asset] = await db
+      .select({ assetId: assets.assetId, regionId: assets.regionId, stationId: assets.stationId })
+      .from(assets)
+      .where(eq(assets.assetId, assetId))
+      .limit(1);
     if (!asset) {
       return NextResponse.json({ message: 'Asset not found' }, { status: 404 });
+    }
+    if (!isInCallerScope(caller, asset)) {
+      return forbiddenResponse('Asset is outside your assigned region/station scope');
     }
 
     const body = await req.json();
     const parsed = createAttachmentSchema.safeParse(body);
     if (!parsed.success) {
-      return NextResponse.json({ message: 'Validation failed', errors: parsed.error.errors }, { status: 400 });
+      return NextResponse.json(
+        { message: parsed.error.errors[0]?.message || 'Validation failed', errors: parsed.error.errors },
+        { status: 400 }
+      );
     }
 
     await db.insert(assetAttachments).values({
       assetId,
       fileName: parsed.data.fileName,
       docType: parsed.data.docType,
-      fileUrl: parsed.data.fileUrl,
+      fileUrl: parsed.data.fileUrl.trim(),
       mimeType: parsed.data.mimeType || null,
       uploadedByUserId: caller.sub,
     });
@@ -97,13 +130,25 @@ export async function DELETE(
 ) {
   try {
     await ensureSchema();
-    const caller = verifyAuth(req);
+    const caller = await verifyAuth(req);
     if (!caller) return unauthorizedResponse();
     if (caller.role !== 'Super Admin' && caller.role !== 'Asset Officer') {
       return forbiddenResponse('Only Super Admins and Asset Officers can remove asset attachments');
     }
 
     const { id: assetId } = await params;
+    const [asset] = await db
+      .select({ assetId: assets.assetId, regionId: assets.regionId, stationId: assets.stationId })
+      .from(assets)
+      .where(eq(assets.assetId, assetId))
+      .limit(1);
+    if (!asset) {
+      return NextResponse.json({ message: 'Asset not found' }, { status: 404 });
+    }
+    if (!isInCallerScope(caller, asset)) {
+      return forbiddenResponse('Asset is outside your assigned region/station scope');
+    }
+
     const { searchParams } = new URL(req.url);
     const attachmentId = Number.parseInt(searchParams.get('attachmentId') || '', 10);
     if (!Number.isFinite(attachmentId) || attachmentId <= 0) {

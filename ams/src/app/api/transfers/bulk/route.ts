@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { db } from '@/db';
 import { assets, assetTransfers, assetHistory, notifications, regions, stations, departments } from '@/db/schema';
 import { eq, inArray } from 'drizzle-orm';
-import { verifyAuth, unauthorizedResponse, forbiddenResponse } from '@/lib/auth-helper';
+import { verifyAuth, isInCallerScope, unauthorizedResponse, forbiddenResponse } from '@/lib/auth-helper';
 import { logAudit } from '@/lib/audit-helper';
 
 const bulkTransferSchema = z.object({
@@ -17,7 +17,7 @@ const bulkTransferSchema = z.object({
 
 export async function POST(req: NextRequest) {
   try {
-    const caller = verifyAuth(req);
+    const caller = await verifyAuth(req);
     if (!caller) return unauthorizedResponse();
     if (caller.role !== 'Super Admin' && caller.role !== 'Asset Officer') {
       return forbiddenResponse('Permission denied to initiate asset transfers');
@@ -31,13 +31,47 @@ export async function POST(req: NextRequest) {
 
     const { assetIds, toRegionId, toStationId, toDepartmentId, newEmployeeId, reason } = parsed.data;
 
-    // Fetch existing assets
+    // Validate destination station belongs to destination region
+    const [destStation] = await db
+      .select({ id: stations.id, regionId: stations.regionId })
+      .from(stations)
+      .where(eq(stations.id, toStationId))
+      .limit(1);
+    if (!destStation) {
+      return NextResponse.json({ message: 'Destination station not found' }, { status: 400 });
+    }
+    if (destStation.regionId !== toRegionId) {
+      return NextResponse.json(
+        { message: 'Destination station does not belong to the selected destination region' },
+        { status: 400 }
+      );
+    }
+
     const existingAssets = await db.select().from(assets).where(inArray(assets.assetId, assetIds));
     if (existingAssets.length === 0) {
       return NextResponse.json({ message: 'No valid assets found' }, { status: 404 });
     }
 
-    const validAssets = existingAssets;
+    // Scope check on all selected assets
+    const outOfScope = existingAssets.filter(
+      (a) => !isInCallerScope(caller, { regionId: a.regionId, stationId: a.stationId })
+    );
+    if (outOfScope.length > 0) {
+      return forbiddenResponse(
+        `Cannot transfer ${outOfScope.length} asset(s) outside your assigned region/station scope`
+      );
+    }
+
+    // Block Obsolete or Auctioned assets
+    const retired = existingAssets.filter((a) => a.status === 'Obsolete' || a.status === 'Auctioned');
+    if (retired.length > 0) {
+      return NextResponse.json(
+        {
+          message: `Cannot transfer Obsolete or Auctioned asset(s): ${retired.map((r) => r.assetId).join(', ')}`,
+        },
+        { status: 409 }
+      );
+    }
 
     const [allRegions, allStations, allDepts] = await Promise.all([
       db.select({ id: regions.id, name: regions.name }).from(regions),
@@ -50,7 +84,7 @@ export async function POST(req: NextRequest) {
     const now = new Date();
 
     await db.transaction(async (tx) => {
-      for (const asset of validAssets) {
+      for (const asset of existingAssets) {
         const isSameStation = asset.stationId === toStationId;
         const isSameDept = asset.departmentId === toDepartmentId;
         const actionType = !isSameStation
@@ -61,7 +95,6 @@ export async function POST(req: NextRequest) {
         const fromSummary = `${regName(asset.regionId)} / ${staName(asset.stationId)} / ${deptName(asset.departmentId)}`;
         const toSummary = `${regName(toRegionId)} / ${staName(toStationId)} / ${deptName(toDepartmentId)}`;
 
-        // 1. Insert completed Transfer record
         await tx.insert(assetTransfers).values({
           assetId: asset.assetId,
           fromRegionId: asset.regionId,
@@ -80,7 +113,6 @@ export async function POST(req: NextRequest) {
           approvalDate: now,
         });
 
-        // 2. Immediately update Asset location
         await tx
           .update(assets)
           .set({
@@ -92,7 +124,6 @@ export async function POST(req: NextRequest) {
           })
           .where(eq(assets.assetId, asset.assetId));
 
-        // 3. Log From -> To history
         await tx.insert(assetHistory).values({
           assetId: asset.assetId,
           actionType,
@@ -101,7 +132,6 @@ export async function POST(req: NextRequest) {
           createdAt: now,
         });
 
-        // 4. Notification
         await tx.insert(notifications).values({
           type: 'AssetTransferred',
           message: `Asset ${asset.name} (${asset.assetId}) transferred by ${caller.username} from ${staName(asset.stationId)} to ${staName(toStationId)}.`,
@@ -110,8 +140,13 @@ export async function POST(req: NextRequest) {
       }
     });
 
-    await logAudit('Bulk Transferred Assets', caller.sub, req, `Count: ${validAssets.length} -> ${staName(toStationId)} (${deptName(toDepartmentId)})`);
-    return NextResponse.json({ success: true, count: validAssets.length }, { status: 201 });
+    await logAudit(
+      'Bulk Transferred Assets',
+      caller.sub,
+      req,
+      `Count: ${existingAssets.length} -> ${staName(toStationId)} (${deptName(toDepartmentId)})`.slice(0, 255)
+    );
+    return NextResponse.json({ success: true, count: existingAssets.length }, { status: 201 });
   } catch (err: any) {
     console.error('Bulk transfer asset error:', err);
     return NextResponse.json({ message: 'Internal Server Error', error: err.message }, { status: 500 });

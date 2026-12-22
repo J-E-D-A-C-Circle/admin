@@ -36,7 +36,7 @@ const SelectScrollUpButton = React.forwardRef<
   <SelectPrimitive.ScrollUpButton
     ref={ref}
     className={cn(
-      "flex cursor-default items-center justify-center py-1 text-zinc-500",
+      "flex cursor-default items-center justify-center py-1 text-zinc-500 dark:text-zinc-400",
       className
     )}
     {...props}
@@ -53,7 +53,7 @@ const SelectScrollDownButton = React.forwardRef<
   <SelectPrimitive.ScrollDownButton
     ref={ref}
     className={cn(
-      "flex cursor-default items-center justify-center py-1 text-zinc-500",
+      "flex cursor-default items-center justify-center py-1 text-zinc-500 dark:text-zinc-400",
       className
     )}
     {...props}
@@ -139,7 +139,7 @@ const SelectSeparator = React.forwardRef<
 >(({ className, ...props }, ref) => (
   <SelectPrimitive.Separator
     ref={ref}
-    className={cn("-mx-1 my-1 h-px bg-zinc-100", className)}
+    className={cn("-mx-1 my-1 h-px bg-zinc-100 dark:bg-white/10", className)}
     {...props}
   />
 ));

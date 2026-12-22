@@ -1,13 +1,20 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/db';
-import { assetVerifications } from '@/db/schema';
-import { eq, sql } from 'drizzle-orm';
-import { verifyAuth, unauthorizedResponse } from '@/lib/auth-helper';
+import { assets, assetVerifications } from '@/db/schema';
+import { and, eq, sql } from 'drizzle-orm';
+import { verifyAuth, getScopeWhere, unauthorizedResponse } from '@/lib/auth-helper';
 
 export async function GET(req: NextRequest) {
   try {
-    const caller = verifyAuth(req);
+    const caller = await verifyAuth(req);
     if (!caller) return unauthorizedResponse();
+
+    const scope = getScopeWhere(caller);
+    const conditions: any[] = [
+      sql`${assetVerifications.id} IN (SELECT MAX(id) FROM asset_verifications GROUP BY asset_id)`,
+    ];
+    if (scope.regionId) conditions.push(eq(assets.regionId, scope.regionId));
+    if (scope.stationId) conditions.push(eq(assets.stationId, scope.stationId));
 
     const stats = await db
       .select({
@@ -15,24 +22,23 @@ export async function GET(req: NextRequest) {
         count: sql<number>`count(*)`,
       })
       .from(assetVerifications)
+      .innerJoin(assets, eq(assetVerifications.assetId, assets.assetId))
+      .where(and(...conditions))
       .groupBy(assetVerifications.status);
 
-    const total = await db
-      .select({ count: sql<number>`count(*)` })
-      .from(assetVerifications)
-      .then((res) => res[0]?.count || 0);
-
     const result = {
-      total,
+      total: 0,
       verified: 0,
       missing: 0,
       damaged: 0,
     };
 
     for (const stat of stats) {
-      if (stat.status === 'Verified') result.verified = Number(stat.count);
-      else if (stat.status === 'Missing') result.missing = Number(stat.count);
-      else if (stat.status === 'Damaged') result.damaged = Number(stat.count);
+      const cnt = Number(stat.count || 0);
+      result.total += cnt;
+      if (stat.status === 'Verified') result.verified = cnt;
+      else if (stat.status === 'Missing') result.missing = cnt;
+      else if (stat.status === 'Damaged') result.damaged = cnt;
     }
 
     return NextResponse.json(result);

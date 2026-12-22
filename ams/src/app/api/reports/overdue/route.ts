@@ -6,7 +6,7 @@ import { verifyAuth, getScopeWhere, unauthorizedResponse, forbiddenResponse } fr
 
 export async function GET(req: NextRequest) {
   try {
-    const caller = verifyAuth(req);
+    const caller = await verifyAuth(req);
     if (!caller) return unauthorizedResponse();
     if (caller.role !== 'Super Admin' && caller.role !== 'Auditor' && caller.role !== 'Asset Officer') {
       return forbiddenResponse('Access denied');

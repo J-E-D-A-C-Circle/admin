@@ -1,10 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
 import bcrypt from 'bcryptjs';
-import jwt from 'jsonwebtoken';
 import type { RowDataPacket } from 'mysql2';
 import { pool } from '@/lib/db';
-
-const JWT_SECRET = process.env.JWT_SECRET || 'super-secure-dvla-fleet-jwt-secret-key-2026';
+import { ensureFleetSchema } from '@/lib/ensureFleetSchema';
+import { attachAuthCookie, signFleetToken } from '@/lib/auth';
 
 interface UserRow extends RowDataPacket {
   id: number;
@@ -17,12 +16,17 @@ interface UserRow extends RowDataPacket {
 
 export async function POST(req: NextRequest) {
   try {
+    await ensureFleetSchema();
+
     const body = await req.json().catch(() => ({}));
     const username = String(body?.username ?? '').trim();
     const password = String(body?.password ?? '');
 
     if (!username || !password) {
-      return NextResponse.json({ message: 'Username and password are required' }, { status: 400 });
+      return NextResponse.json(
+        { message: 'Username and password are required' },
+        { status: 400 }
+      );
     }
 
     const [rows] = await pool.query<UserRow[]>(
@@ -32,24 +36,39 @@ export async function POST(req: NextRequest) {
     const user = rows[0];
 
     if (!user || !(await bcrypt.compare(password, user.password_hash))) {
-      return NextResponse.json({ message: 'Invalid username or password' }, { status: 401 });
+      return NextResponse.json(
+        { message: 'Invalid username or password' },
+        { status: 401 }
+      );
     }
 
-    const token = jwt.sign(
-      { sub: user.id, username: user.username, role: user.role },
-      JWT_SECRET,
-      { expiresIn: '24h' }
-    );
+    const token = signFleetToken({
+      id: user.id,
+      username: user.username,
+      role: user.role,
+    });
 
-    return NextResponse.json({
+    const userPayload = {
+      id: user.id,
+      username: user.username,
+      name: user.name,
+      email: user.email,
+      role: user.role,
+    };
+
+    const res = NextResponse.json({
       token,
       userId: user.id,
       username: user.username,
       name: user.name,
       email: user.email,
       role: user.role,
+      user: userPayload,
     });
-  } catch (err: any) {
+
+    attachAuthCookie(res, token);
+    return res;
+  } catch (err) {
     console.error('Login error:', err);
     return NextResponse.json({ message: 'Internal Server Error' }, { status: 500 });
   }

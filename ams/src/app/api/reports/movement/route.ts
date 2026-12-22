@@ -1,9 +1,15 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/db';
 import { assets, assetTransfers, regions, stations, users } from '@/db/schema';
-import { eq, and, sql } from 'drizzle-orm';
+import { eq, and, or, gte, lte, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/mysql-core';
-import { verifyAuth, unauthorizedResponse } from '@/lib/auth-helper';
+import {
+  verifyAuth,
+  getScopeWhere,
+  parseStartOfDay,
+  parseEndOfDay,
+  unauthorizedResponse,
+} from '@/lib/auth-helper';
 
 const fromRegion = alias(regions, 'from_region');
 const toRegion = alias(regions, 'to_region');
@@ -13,34 +19,36 @@ const transferUser = alias(users, 'transfer_user');
 
 export async function GET(req: NextRequest) {
   try {
-    const caller = verifyAuth(req);
+    const caller = await verifyAuth(req);
     if (!caller) return unauthorizedResponse();
 
+    const scope = getScopeWhere(caller);
     const { searchParams } = new URL(req.url);
     const regionId = searchParams.get('regionId');
     const stationId = searchParams.get('stationId');
     const categoryId = searchParams.get('categoryId');
-    const startDate = searchParams.get('startDate');
-    const endDate = searchParams.get('endDate');
+    const startDate = parseStartOfDay(searchParams.get('startDate'));
+    const endDate = parseEndOfDay(searchParams.get('endDate'));
 
     const conditions = [];
-    if (regionId) {
+
+    const effectiveRegionId = scope.regionId || (regionId ? parseInt(regionId, 10) : null);
+    if (effectiveRegionId) {
       conditions.push(
-        and(
-          eq(assetTransfers.toRegionId, parseInt(regionId))
-        )
+        or(eq(assetTransfers.fromRegionId, effectiveRegionId), eq(assetTransfers.toRegionId, effectiveRegionId))
       );
     }
-    if (stationId) {
+
+    const effectiveStationId = scope.stationId || (stationId ? parseInt(stationId, 10) : null);
+    if (effectiveStationId) {
       conditions.push(
-        and(
-          eq(assetTransfers.toStationId, parseInt(stationId))
-        )
+        or(eq(assetTransfers.fromStationId, effectiveStationId), eq(assetTransfers.toStationId, effectiveStationId))
       );
     }
-    if (categoryId) conditions.push(eq(assets.categoryId, parseInt(categoryId)));
-    if (startDate) conditions.push(sql`${assetTransfers.transferDate} >= ${startDate}`);
-    if (endDate) conditions.push(sql`${assetTransfers.transferDate} <= ${endDate}`);
+
+    if (categoryId) conditions.push(eq(assets.categoryId, parseInt(categoryId, 10)));
+    if (startDate) conditions.push(gte(assetTransfers.transferDate, startDate));
+    if (endDate) conditions.push(lte(assetTransfers.transferDate, endDate));
 
     const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
 
@@ -66,8 +74,7 @@ export async function GET(req: NextRequest) {
       .where(whereClause)
       .orderBy(sql`${assetTransfers.transferDate} DESC`);
 
-    // Format the result to return location details
-    const formatted = transfers.map(t => ({
+    const formatted = transfers.map((t) => ({
       assetId: t.assetId,
       name: t.name,
       fromLocation: `${t.fromStationName || 'Unknown'}, ${t.fromRegionName || 'Unknown'}`,

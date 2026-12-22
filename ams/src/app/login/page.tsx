@@ -17,7 +17,8 @@ import {
 import { api } from '@/lib/api';
 import './login.css';
 
-const DEMO_PASSWORD = 'password123';
+const IS_DEMO_MODE = process.env.NEXT_PUBLIC_DEMO_MODE === 'true';
+const DEMO_PASSWORD = IS_DEMO_MODE ? (process.env.NEXT_PUBLIC_DEMO_PASSWORD || 'password123') : '';
 
 const DEMO_ACCOUNTS = [
   { username: 'admin', role: 'System Administrator' },
@@ -34,11 +35,11 @@ export default function LoginPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
-  const [portalUrl, setPortalUrl] = useState('http://localhost:3000');
+  const [portalUrl, setPortalUrl] = useState(process.env.NEXT_PUBLIC_PORTAL_URL || 'http://localhost:3000');
 
   useEffect(() => {
-    if (typeof window !== 'undefined' && window.location.hostname) {
-      setPortalUrl(`http://${window.location.hostname}:3000`);
+    if (!process.env.NEXT_PUBLIC_PORTAL_URL && typeof window !== 'undefined' && window.location.hostname) {
+      setPortalUrl(`${window.location.protocol}//${window.location.hostname}:3000`);
     }
     // Clear old auth
     localStorage.removeItem('dams_token');
@@ -69,7 +70,7 @@ export default function LoginPage() {
       if (typeof window !== 'undefined') {
         const searchParams = new URLSearchParams(window.location.search);
         const redirectParam = searchParams.get('redirect') || searchParams.get('next');
-        if (redirectParam && redirectParam.startsWith('/')) {
+        if (redirectParam && redirectParam.startsWith('/') && !redirectParam.startsWith('//')) {
           redirectUrl = redirectParam;
         }
         window.location.assign(redirectUrl);
@@ -210,28 +211,30 @@ export default function LoginPage() {
             </button>
           </form>
 
-          <div className="lg-demo">
-            <div className="lg-demo-head">
-              <span>
-                <KeyRound /> Demo quick logins
-              </span>
-              <em>Default: {DEMO_PASSWORD}</em>
+          {IS_DEMO_MODE && (
+            <div className="lg-demo">
+              <div className="lg-demo-head">
+                <span>
+                  <KeyRound /> Demo quick logins
+                </span>
+                <em>Default: {DEMO_PASSWORD}</em>
+              </div>
+              <div className="lg-demo-grid">
+                {DEMO_ACCOUNTS.map((acc) => (
+                  <button
+                    key={acc.username}
+                    type="button"
+                    className="lg-demo-btn"
+                    disabled={loading}
+                    onClick={() => handleQuickLogin(acc.username)}
+                  >
+                    <span className="lg-demo-user">{acc.username}</span>
+                    <span className="lg-demo-role">{acc.role}</span>
+                  </button>
+                ))}
+              </div>
             </div>
-            <div className="lg-demo-grid">
-              {DEMO_ACCOUNTS.map((acc) => (
-                <button
-                  key={acc.username}
-                  type="button"
-                  className="lg-demo-btn"
-                  disabled={loading}
-                  onClick={() => handleQuickLogin(acc.username)}
-                >
-                  <span className="lg-demo-user">{acc.username}</span>
-                  <span className="lg-demo-role">{acc.role}</span>
-                </button>
-              ))}
-            </div>
-          </div>
+          )}
         </section>
       </div>
     </main>

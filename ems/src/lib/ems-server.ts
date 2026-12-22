@@ -4,6 +4,7 @@ import { and, eq, gte, lt, inArray, isNull, sql } from 'drizzle-orm';
 import { db } from '@/db';
 import * as s from '@/db/schema';
 import { verifyAuth, unauthorizedResponse, forbiddenResponse, type JwtPayload } from '@/lib/auth-helper';
+import { ensureCmsSchema } from '@/lib/ensureCmsSchema';
 import {
   emsPerms,
   EMS_DB_ROLES,
@@ -53,12 +54,19 @@ export function emsAuth(
 
 export function serverError(err: any, context: string) {
   console.error(`[EMS] ${context}:`, err);
-  return NextResponse.json({ message: 'Internal Server Error', error: err?.message }, { status: 500 });
+  return NextResponse.json({ message: 'Internal Server Error' }, { status: 500 });
 }
 
 /** True when a MySQL duplicate-key error refers to the given key/column fragment. */
 export function isDuplicateOn(err: any, fragment: string): boolean {
-  return err?.code === 'ER_DUP_ENTRY' && String(err?.message || '').includes(fragment);
+  const code = err?.code || err?.cause?.code;
+  const msg = String(err?.message || err?.cause?.message || '');
+  return code === 'ER_DUP_ENTRY' && msg.includes(fragment);
+}
+
+/** True when an error is any MySQL duplicate-key violation. */
+export function isDuplicateError(err: any): boolean {
+  return (err?.code || err?.cause?.code) === 'ER_DUP_ENTRY';
 }
 
 /** Parses 'YYYY-MM-DD' into a local Date (midnight). Returns null when invalid. */
@@ -94,7 +102,7 @@ export async function ensureEmsRoles(): Promise<Record<string, number>> {
         const [ins] = await db.insert(s.roles).values({ name: role.name, description: role.description });
         map[role.name] = ins.insertId;
       } catch (err: any) {
-        if (err?.code !== 'ER_DUP_ENTRY') throw err;
+        if (!isDuplicateError(err)) throw err;
         const [row] = await db.select({ id: s.roles.id }).from(s.roles).where(eq(s.roles.name, role.name)).limit(1);
         if (row) map[role.name] = row.id;
       }
@@ -134,6 +142,7 @@ export async function notifyUsers(
   opts: { dispatchId?: number; returnId?: number; dedupeKey?: string } = {}
 ): Promise<void> {
   try {
+    await ensureCmsSchema();
     let targets = Array.from(new Set(userIds));
     if (targets.length === 0) return;
 
@@ -159,7 +168,7 @@ export async function notifyUsers(
     );
   } catch (err: any) {
     // A concurrent request may have inserted the same (user, dedupeKey): that is fine.
-    if (err?.code !== 'ER_DUP_ENTRY') console.error('[EMS] notifyUsers failed:', err);
+    if (!isDuplicateError(err)) console.error('[EMS] notifyUsers failed:', err);
   }
 }
 
@@ -208,23 +217,25 @@ export async function getActiveOffices(): Promise<OfficeInfo[]> {
 }
 
 /** A (station, month) is locked when its return is Submitted or Approved. 'Unlocked' re-opens editing. */
-export async function getPeriodReturn(stationId: number, date: Date) {
+export async function getPeriodReturn(stationId: number, dateOrYear: Date | number, monthArg?: number) {
+  const year = typeof dateOrYear === 'number' ? dateOrYear : dateOrYear.getFullYear();
+  const month = typeof dateOrYear === 'number' ? (monthArg ?? 1) : dateOrYear.getMonth() + 1;
   const [row] = await db
     .select()
     .from(s.emsMonthlyReturns)
     .where(
       and(
         eq(s.emsMonthlyReturns.stationId, stationId),
-        eq(s.emsMonthlyReturns.year, date.getFullYear()),
-        eq(s.emsMonthlyReturns.month, date.getMonth() + 1)
+        eq(s.emsMonthlyReturns.year, year),
+        eq(s.emsMonthlyReturns.month, month)
       )
     )
     .limit(1);
   return row ?? null;
 }
 
-export async function isPeriodLocked(stationId: number, date: Date): Promise<boolean> {
-  const r = await getPeriodReturn(stationId, date);
+export async function isPeriodLocked(stationId: number, dateOrYear: Date | number, monthArg?: number): Promise<boolean> {
+  const r = await getPeriodReturn(stationId, dateOrYear, monthArg);
   return !!r && (r.status === 'Submitted' || r.status === 'Approved');
 }
 
@@ -326,7 +337,7 @@ export async function computeCompliance(year: number, month: number, now: Date =
 }
 
 // ------------------------------------------------------------------
-// Reference IDs  (DVLA/<REGION>/<OFFICE>/<MM>/<0001>)
+// Reference IDs  (DVLA/<REGION>/<OFFICE>/<YYYY>/<MM>/<0001>)
 // ------------------------------------------------------------------
 
 export async function referencePrefix(stationId: number, date: Date): Promise<string> {
@@ -336,19 +347,22 @@ export async function referencePrefix(stationId: number, date: Date): Promise<st
     .innerJoin(s.regions, eq(s.stations.regionId, s.regions.id))
     .where(eq(s.stations.id, stationId))
     .limit(1);
-  const region = (row?.regionCode || 'XX').slice(0, 2).toUpperCase();
+  const region = (row?.regionCode || 'XX').slice(0, 3).toUpperCase();
   const office = (row?.stationCode || 'OFC').split('-')[0].toUpperCase();
+  const yyyy = String(date.getFullYear());
   const mm = String(date.getMonth() + 1).padStart(2, '0');
-  return `DVLA/${region}/${office}/${mm}/`;
+  return `DVLA/${region}/${office}/${yyyy}/${mm}/`;
 }
 
-/** Next free sequence number for a prefix (callers retry on duplicate-key collisions). */
+/** Next free sequence number for a prefix using MAX-based suffix parsing (collision-safe). */
 export async function nextReferenceSeq(prefix: string): Promise<number> {
   const [row] = await db
-    .select({ count: sql<number>`COUNT(*)` })
+    .select({
+      maxSeq: sql<number>`COALESCE(MAX(CAST(SUBSTRING_INDEX(${s.emsDispatches.referenceId}, '/', -1) AS UNSIGNED)), 0)`,
+    })
     .from(s.emsDispatches)
     .where(sql`${s.emsDispatches.referenceId} LIKE ${prefix + '%'}`);
-  return Number(row?.count ?? 0) + 1;
+  return Number(row?.maxSeq ?? 0) + 1;
 }
 
 export function formatReferenceId(prefix: string, seq: number): string {
@@ -356,18 +370,20 @@ export function formatReferenceId(prefix: string, seq: number): string {
 }
 
 // ------------------------------------------------------------------
-// Scheduled checks (reminders / overdue). There is no cron in this deployment, so the checks run
-// lazily (throttled) whenever notifications or the dashboard are loaded. They are idempotent via dedupeKey.
+// Scheduled checks (reminders / overdue). Throttled to at most once every 15 minutes.
+// Idempotent via dedupe_key.
 // ------------------------------------------------------------------
 
 let lastScheduledRun = 0;
+const SCHEDULED_THROTTLE_MS = 15 * 60 * 1000;
 
 export async function runEmsScheduledChecks(force = false): Promise<void> {
   const nowMs = Date.now();
-  if (!force && nowMs - lastScheduledRun < 5 * 60 * 1000) return;
+  if (!force && nowMs - lastScheduledRun < SCHEDULED_THROTTLE_MS) return;
   lastScheduledRun = nowMs;
 
   try {
+    await ensureCmsSchema();
     const now = new Date();
     const day = now.getDate();
     const inReminderWindow = day <= REMINDER_LAST_DAY;
@@ -416,7 +432,7 @@ export async function runEmsScheduledChecks(force = false): Promise<void> {
     }
 
     if (overdue) {
-      const hq = await findUsersByRoleAtStation(null, ['EMS_Director']);
+      const hq = await findUsersByRoleAtStation(null, ['EMS_Director', 'Super_Admin']);
       await notifyUsers(
         hq,
         'OverdueSubmission',

@@ -1,80 +1,148 @@
 'use client';
 
 import React, { createContext, useContext, useState, useCallback, useEffect } from 'react';
-import { Vehicle, MaintenanceLog, FuelLog, Station, AssignmentLog, Driver, CMSData } from '../types/fleet';
-import { STATIONS, INITIAL_VEHICLES, INITIAL_MAINTENANCE_LOGS, INITIAL_FUEL_LOGS, INITIAL_ASSIGNMENT_LOGS, INITIAL_DRIVERS, DEFAULT_CMS_DATA } from '../data/mockFleetData';
-import { useToast } from '../components/ui/toast';
+import type {
+  Vehicle,
+  MaintenanceLog,
+  FuelLog,
+  Station,
+  AssignmentLog,
+  Driver,
+  CMSData,
+  TripLog,
+  SystemSettings,
+  AuthUser,
+  FleetAuditLog,
+} from '@/types/fleet';
+import { DEFAULT_CMS_DATA, DEFAULT_SYSTEM_SETTINGS } from '@/data/mockFleetData';
+import { useToast } from '@/components/ui/toast';
+import { LogoSpinner } from '@/components/ui/logo-spinner';
 
-export interface SystemSettings {
-  roadWorthyThreshold: number; // in days
-  insuranceThreshold: number; // in days
-  serviceReminderThreshold: number; // in days
-  serviceMonthsThreshold: number; // default 3 (months)
-  serviceMileageThreshold: number; // default 5000 (km)
-  adminName: string;
-  adminBranch: string;
-  fuelPricePerLiter: number; // in GHS
+export type { SystemSettings } from '@/types/fleet';
+
+interface ApiErrorPayload {
+  message?: string;
+}
+
+async function apiJson<T>(url: string, options?: RequestInit): Promise<T> {
+  const res = await fetch(url, {
+    credentials: 'include',
+    headers: {
+      'Content-Type': 'application/json',
+      ...(options?.headers || {}),
+    },
+    ...options,
+  });
+  const data = (await res.json().catch(() => ({}))) as T & ApiErrorPayload;
+  if (!res.ok) {
+    throw new Error(data.message || `Request failed (${res.status})`);
+  }
+  return data;
 }
 
 interface FleetContextType {
+  currentUser: AuthUser | null;
+  loading: boolean;
   vehicles: Vehicle[];
   maintenanceLogs: MaintenanceLog[];
   fuelLogs: FuelLog[];
   assignmentLogs: AssignmentLog[];
+  tripLogs: TripLog[];
   stations: Station[];
   systemSettings: SystemSettings;
   drivers: Driver[];
   cmsData: CMSData;
-  addVehicle: (vehicle: Vehicle) => void;
-  updateVehicle: (vehicle: Vehicle) => void;
-  deleteVehicle: (id: string) => void;
-  addMaintenance: (log: MaintenanceLog) => void;
-  resolveMaintenance: (logId: string, actualCost: number, partsReplaced: string[], otherWorkDone?: string) => void;
-  renewRoadWorthy: (vehicleId: string, newDate: string, log: MaintenanceLog) => void;
-  renewInsurance: (vehicleId: string, newDate: string, policyNumber: string, company: string) => void;
-  addFuel: (log: FuelLog) => void;
-  reassignVehicle: (vehicleId: string, stationId: string, driver: string) => void;
-  updateSettings: (settings: Partial<SystemSettings>) => void;
-  addStation: (station: Station) => void;
-  updateStation: (station: Station) => void;
-  deleteStation: (stationId: string) => void;
-  addDriver: (driver: Driver) => void;
-  updateDriver: (driver: Driver) => void;
-  deleteDriver: (id: string) => void;
-  addCMSItem: (category: keyof CMSData, item: string) => void;
-  deleteCMSItem: (category: keyof CMSData, item: string) => void;
-  resetDatabase: () => void;
-  simulateFleetTravel: () => void;
+  auditLogs: FleetAuditLog[];
+  refreshFleet: () => Promise<void>;
+  getVehicleCurrentOdometer: (vehicleId: string) => number;
+  addVehicle: (vehicle: Partial<Vehicle>) => Promise<Vehicle>;
+  bulkImportVehicles: (
+    vehicles: Partial<Vehicle>[]
+  ) => Promise<{ importedCount: number; skippedCount: number }>;
+  updateVehicle: (vehicle: Vehicle) => Promise<Vehicle>;
+  deleteVehicle: (id: string) => Promise<void>;
+  addMaintenance: (log: Partial<MaintenanceLog>) => Promise<MaintenanceLog>;
+  updateMaintenance: (log: MaintenanceLog) => Promise<MaintenanceLog>;
+  resolveMaintenance: (
+    logId: string,
+    payload: {
+      cost: number;
+      partsReplaced: string[];
+      otherWorkDone?: string;
+      odometerReading?: number;
+      vendorName?: string;
+      invoiceRef?: string;
+      serviceDate?: string;
+    }
+  ) => Promise<MaintenanceLog>;
+  deleteMaintenance: (id: string) => Promise<void>;
+  renewRoadWorthy: (
+    vehicleId: string,
+    payload: { newExpiryDate: string; registrationDate: string; cost?: number; notes?: string }
+  ) => Promise<void>;
+  renewInsurance: (
+    vehicleId: string,
+    payload: { newExpiryDate: string; policyNumber: string; company: string }
+  ) => Promise<void>;
+  addFuel: (log: Partial<FuelLog>) => Promise<FuelLog>;
+  updateFuel: (log: FuelLog) => Promise<FuelLog>;
+  deleteFuel: (id: string) => Promise<void>;
+  addTrip: (trip: Partial<TripLog>) => Promise<TripLog>;
+  updateTrip: (trip: TripLog) => Promise<TripLog>;
+  completeTrip: (
+    tripId: string,
+    payload: { endOdometer: number; returnTime: string; notes?: string }
+  ) => Promise<TripLog>;
+  deleteTrip: (id: string) => Promise<void>;
+  reassignVehicle: (vehicleId: string, stationId: string, driver: string) => Promise<void>;
+  updateSettings: (settings: Partial<SystemSettings>) => Promise<void>;
+  addStation: (station: Partial<Station>) => Promise<Station>;
+  updateStation: (station: Station) => Promise<Station>;
+  deleteStation: (stationId: string) => Promise<void>;
+  addDriver: (driver: Partial<Driver>) => Promise<Driver>;
+  updateDriver: (driver: Driver) => Promise<Driver>;
+  deleteDriver: (id: string) => Promise<void>;
+  addCMSItem: (category: keyof CMSData, item: string) => Promise<boolean>;
+  deleteCMSItem: (category: keyof CMSData, item: string) => Promise<boolean>;
+  resetDatabase: () => Promise<void>;
+  simulateFleetTravel: () => Promise<void>;
   theme: 'dark' | 'light';
   toggleTheme: () => void;
 }
 
 const FleetContext = createContext<FleetContextType | undefined>(undefined);
 
-export function FleetProvider({ children }: { children: React.ReactNode }) {
+export function FleetProvider({
+  children,
+  initialUser,
+}: {
+  children: React.ReactNode;
+  initialUser: AuthUser | null;
+}) {
   const toast = useToast();
-  const [vehicles, setVehicles] = useState<Vehicle[]>(INITIAL_VEHICLES);
-  const [maintenanceLogs, setMaintenanceLogs] = useState<MaintenanceLog[]>(INITIAL_MAINTENANCE_LOGS);
-  const [fuelLogs, setFuelLogs] = useState<FuelLog[]>(INITIAL_FUEL_LOGS);
-  const [assignmentLogs, setAssignmentLogs] = useState<AssignmentLog[]>(INITIAL_ASSIGNMENT_LOGS);
-  const [stations, setStations] = useState<Station[]>(STATIONS);
-  const [drivers, setDrivers] = useState<Driver[]>(INITIAL_DRIVERS);
+  const [currentUser] = useState<AuthUser | null>(initialUser);
+  const [loading, setLoading] = useState(true);
+  const [vehicles, setVehicles] = useState<Vehicle[]>([]);
+  const [maintenanceLogs, setMaintenanceLogs] = useState<MaintenanceLog[]>([]);
+  const [fuelLogs, setFuelLogs] = useState<FuelLog[]>([]);
+  const [assignmentLogs, setAssignmentLogs] = useState<AssignmentLog[]>([]);
+  const [tripLogs, setTripLogs] = useState<TripLog[]>([]);
+  const [stations, setStations] = useState<Station[]>([]);
+  const [drivers, setDrivers] = useState<Driver[]>([]);
   const [cmsData, setCmsData] = useState<CMSData>(DEFAULT_CMS_DATA);
+  const [systemSettings, setSystemSettings] = useState<SystemSettings>(DEFAULT_SYSTEM_SETTINGS);
+  const [auditLogs, setAuditLogs] = useState<FleetAuditLog[]>([]);
   const [theme, setTheme] = useState<'dark' | 'light'>('light');
 
   useEffect(() => {
     if (typeof window !== 'undefined') {
       const storedTheme = localStorage.getItem('fleet-theme');
-      if (storedTheme === 'dark' || storedTheme === 'light') {
-        setTheme(storedTheme);
-      } else {
-        setTheme('light');
-      }
+      setTheme(storedTheme === 'dark' ? 'dark' : 'light');
     }
   }, []);
 
   const toggleTheme = useCallback(() => {
-    setTheme(prev => {
+    setTheme((prev) => {
       const nextTheme = prev === 'dark' ? 'light' : 'dark';
       if (typeof window !== 'undefined') {
         localStorage.setItem('fleet-theme', nextTheme);
@@ -83,301 +151,575 @@ export function FleetProvider({ children }: { children: React.ReactNode }) {
     });
   }, []);
 
-  const [systemSettings, setSystemSettings] = useState<SystemSettings>({
-    roadWorthyThreshold: 30,
-    insuranceThreshold: 30,
-    serviceReminderThreshold: 14,
-    serviceMonthsThreshold: 3,
-    serviceMileageThreshold: 5000,
-    adminName: "System Admin",
-    adminBranch: "DVLA Headquarters",
-    fuelPricePerLiter: 15
-  });
+  const applyBootstrap = useCallback(
+    (data: {
+      stations: Station[];
+      vehicles: Vehicle[];
+      drivers: Driver[];
+      maintenanceLogs: MaintenanceLog[];
+      fuelLogs: FuelLog[];
+      assignmentLogs: AssignmentLog[];
+      tripLogs: TripLog[];
+      cmsData: CMSData;
+      systemSettings: SystemSettings;
+      auditLogs?: FleetAuditLog[];
+    }) => {
+      setStations(data.stations || []);
+      setVehicles(data.vehicles || []);
+      setDrivers(data.drivers || []);
+      setMaintenanceLogs(data.maintenanceLogs || []);
+      setFuelLogs(data.fuelLogs || []);
+      setAssignmentLogs(data.assignmentLogs || []);
+      setTripLogs(data.tripLogs || []);
+      setCmsData(data.cmsData || DEFAULT_CMS_DATA);
+      setSystemSettings(data.systemSettings || DEFAULT_SYSTEM_SETTINGS);
+      if (data.auditLogs) setAuditLogs(data.auditLogs);
+    },
+    []
+  );
 
-  const addVehicle = useCallback((newVehicle: Vehicle) => {
-    setVehicles(prev => [...prev, newVehicle]);
-    const newLog: AssignmentLog = {
-      id: `a-${Date.now()}`,
-      vehicleId: newVehicle.id,
-      date: '2026-06-12',
-      driverName: newVehicle.currentDriver || 'Unassigned',
-      stationId: newVehicle.stationId,
-      notes: 'Initial vehicle registration in system.'
+  const refreshFleet = useCallback(async () => {
+    const data = await apiJson<{
+      stations: Station[];
+      vehicles: Vehicle[];
+      drivers: Driver[];
+      maintenanceLogs: MaintenanceLog[];
+      fuelLogs: FuelLog[];
+      assignmentLogs: AssignmentLog[];
+      tripLogs: TripLog[];
+      cmsData: CMSData;
+      systemSettings: SystemSettings;
+      auditLogs: FleetAuditLog[];
+    }>('/api/fleet/bootstrap');
+    applyBootstrap(data);
+  }, [applyBootstrap]);
+
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      try {
+        await refreshFleet();
+      } catch (err) {
+        console.error('Fleet bootstrap failed:', err);
+        if (active) {
+          toast.error(
+            err instanceof Error ? err.message : 'Unable to connect to fleet database.',
+            'Database Connection Error'
+          );
+        }
+      } finally {
+        if (active) setLoading(false);
+      }
+    })();
+    return () => {
+      active = false;
     };
-    setAssignmentLogs(lPrev => [newLog, ...lPrev]);
-  }, []);
+  }, [refreshFleet, toast]);
 
-  const updateVehicle = useCallback((updatedVehicle: Vehicle) => {
-    setVehicles(prev => prev.map(v => {
-      if (v.id === updatedVehicle.id) {
-        if (v.currentDriver !== updatedVehicle.currentDriver || v.stationId !== updatedVehicle.stationId) {
-          const newLog: AssignmentLog = {
-            id: `a-${Date.now()}`,
-            vehicleId: v.id,
-            date: '2026-06-12',
-            driverName: updatedVehicle.currentDriver || 'Unassigned',
-            stationId: updatedVehicle.stationId,
-            notes: `Profile updated. Changed operator from "${v.currentDriver}" to "${updatedVehicle.currentDriver || 'Unassigned'}".`
-          };
-          setAssignmentLogs(lPrev => [newLog, ...lPrev]);
+  const getVehicleCurrentOdometer = useCallback(
+    (vehicleId: string): number => {
+      const v = vehicles.find((u) => u.id === vehicleId);
+      const base = v ? v.baseMileage : 0;
+      const lastSvc = v ? v.lastServiceMileage : 0;
+      const maxFuel = fuelLogs
+        .filter((f) => f.vehicleId === vehicleId)
+        .reduce((max, f) => Math.max(max, f.odometerReading), 0);
+      const maxTrip = tripLogs
+        .filter((t) => t.vehicleId === vehicleId && typeof t.endOdometer === 'number')
+        .reduce((max, t) => Math.max(max, t.endOdometer || 0), 0);
+      return Math.max(base, lastSvc, maxFuel, maxTrip);
+    },
+    [vehicles, fuelLogs, tripLogs]
+  );
+
+  const addVehicle = useCallback(
+    async (newVehicle: Partial<Vehicle>) => {
+      const res = await apiJson<{ vehicle: Vehicle }>('/api/vehicles', {
+        method: 'POST',
+        body: JSON.stringify(newVehicle),
+      });
+      await refreshFleet();
+      return res.vehicle;
+    },
+    [refreshFleet]
+  );
+
+  const bulkImportVehicles = useCallback(
+    async (items: Partial<Vehicle>[]) => {
+      const res = await apiJson<{ importedCount: number; skippedCount: number }>(
+        '/api/vehicles',
+        {
+          method: 'POST',
+          body: JSON.stringify({ action: 'bulk_import', vehicles: items }),
         }
-        return updatedVehicle;
-      }
-      return v;
-    }));
-  }, []);
+      );
+      await refreshFleet();
+      return res;
+    },
+    [refreshFleet]
+  );
 
-  const deleteVehicle = useCallback((id: string) => {
-    setVehicles(prev => prev.filter(v => v.id !== id));
-  }, []);
-
-  const addMaintenance = useCallback((newLog: MaintenanceLog) => {
-    setMaintenanceLogs(prev => [newLog, ...prev]);
-    if (newLog.status === 'Completed') {
-      setVehicles(prev => prev.map(v => {
-        if (v.id === newLog.vehicleId) {
-          return {
-            ...v,
-            status: (v.status === 'Maintenance' || v.status === 'Out of Service') ? 'Active' : v.status,
-            lastServiceDate: newLog.serviceDate,
-            lastServiceMileage: newLog.odometerReading || v.lastServiceMileage
-          };
+  const updateVehicle = useCallback(
+    async (updatedVehicle: Vehicle) => {
+      const res = await apiJson<{ vehicle: Vehicle }>(
+        `/api/vehicles/${encodeURIComponent(updatedVehicle.id)}`,
+        {
+          method: 'PUT',
+          body: JSON.stringify(updatedVehicle),
         }
-        return v;
-      }));
-    }
-  }, []);
+      );
+      await refreshFleet();
+      return res.vehicle;
+    },
+    [refreshFleet]
+  );
 
-  const resolveMaintenance = useCallback((logId: string, actualCost: number, partsReplaced: string[], otherWorkDone?: string) => {
-    setMaintenanceLogs(prev => prev.map(l => {
-      if (l.id === logId) {
-        const updatedDate = '2026-06-12';
-        setVehicles(vPrev => vPrev.map(v => {
-          if (v.id === l.vehicleId) {
-            return { 
-              ...v, 
-              status: (v.status === 'Maintenance' || v.status === 'Out of Service') ? 'Active' : v.status,
-              lastServiceDate: updatedDate
-            };
-          }
-          return v;
-        }));
-        return {
-          ...l,
-          cost: actualCost,
-          status: 'Completed',
-          partsReplaced,
-          otherWorkDone: otherWorkDone || l.otherWorkDone,
-          serviceDate: updatedDate
-        };
-      }
-      return l;
-    }));
-  }, []);
+  const deleteVehicle = useCallback(
+    async (id: string) => {
+      await apiJson<{ ok: boolean }>(`/api/vehicles/${encodeURIComponent(id)}`, {
+        method: 'DELETE',
+      });
+      await refreshFleet();
+    },
+    [refreshFleet]
+  );
 
-  const renewRoadWorthy = useCallback((vehicleId: string, newDate: string, log: MaintenanceLog) => {
-    setVehicles(prev => prev.map(v => v.id === vehicleId ? { ...v, roadWorthyExpiry: newDate } : v));
-    setMaintenanceLogs(prev => [log, ...prev]);
-  }, []);
-
-  const renewInsurance = useCallback((vehicleId: string, newDate: string, policyNumber: string, company: string) => {
-    setVehicles(prev => prev.map(v => v.id === vehicleId ? {
-      ...v,
-      insuranceExpiryDate: newDate,
-      insurancePolicyNumber: policyNumber || v.insurancePolicyNumber,
-      insuranceCompany: company || v.insuranceCompany
-    } : v));
-  }, []);
-
-  const addFuel = useCallback((newLog: FuelLog) => {
-    setFuelLogs(prev => [newLog, ...prev]);
-  }, []);
-
-  const reassignVehicle = useCallback((vehicleId: string, stationId: string, driver: string) => {
-    setVehicles(prev => prev.map(v => {
-      if (v.id === vehicleId) {
-        const newLog: AssignmentLog = {
-          id: `a-${Date.now()}`,
-          vehicleId,
-          date: '2026-06-12',
-          driverName: driver || 'Unassigned',
-          stationId,
-          notes: `Quick Dispatch. Assigned driver "${driver || 'Unassigned'}" at station depot.`
-        };
-        setAssignmentLogs(lPrev => [newLog, ...lPrev]);
-        return {
-          ...v,
-          stationId,
-          currentDriver: driver || 'Unassigned'
-        };
-      }
-      return v;
-    }));
-  }, []);
-
-  const updateSettings = useCallback((newSettings: Partial<SystemSettings>) => {
-    setSystemSettings(prev => ({ ...prev, ...newSettings }));
-  }, []);
-
-  const addStation = useCallback((newStation: Station) => {
-    setStations(prev => [...prev, newStation]);
-  }, []);
-
-  const updateStation = useCallback((updatedStation: Station) => {
-    setStations(prev => prev.map(s => s.id === updatedStation.id ? updatedStation : s));
-  }, []);
-
-  const deleteStation = useCallback((stationId: string) => {
-    setStations(prev => prev.filter(s => s.id !== stationId));
-  }, []);
-
-  const addDriver = useCallback((newDriver: Driver) => {
-    setDrivers(prev => [...prev, newDriver]);
-  }, []);
-
-  const updateDriver = useCallback((updatedDriver: Driver) => {
-    setDrivers(prev => prev.map(d => {
-      if (d.id === updatedDriver.id) {
-        if (d.name !== updatedDriver.name) {
-          setVehicles(vPrev => vPrev.map(v => {
-            if (v.currentDriver === d.name) {
-              return { ...v, currentDriver: updatedDriver.name };
-            }
-            return v;
-          }));
+  const reassignVehicle = useCallback(
+    async (vehicleId: string, stationId: string, driver: string) => {
+      await apiJson<{ vehicle: Vehicle }>(
+        `/api/vehicles/${encodeURIComponent(vehicleId)}`,
+        {
+          method: 'PUT',
+          body: JSON.stringify({
+            action: 'reassign',
+            stationId,
+            currentDriver: driver,
+          }),
         }
-        return updatedDriver;
+      );
+      await refreshFleet();
+    },
+    [refreshFleet]
+  );
+
+  const renewRoadWorthy = useCallback(
+    async (
+      vehicleId: string,
+      payload: { newExpiryDate: string; registrationDate: string; cost?: number; notes?: string }
+    ) => {
+      await apiJson<{ vehicle: Vehicle }>(
+        `/api/vehicles/${encodeURIComponent(vehicleId)}`,
+        {
+          method: 'PUT',
+          body: JSON.stringify({
+            action: 'renew_road_worthy',
+            ...payload,
+          }),
+        }
+      );
+      await refreshFleet();
+    },
+    [refreshFleet]
+  );
+
+  const renewInsurance = useCallback(
+    async (
+      vehicleId: string,
+      payload: { newExpiryDate: string; policyNumber: string; company: string }
+    ) => {
+      await apiJson<{ vehicle: Vehicle }>(
+        `/api/vehicles/${encodeURIComponent(vehicleId)}`,
+        {
+          method: 'PUT',
+          body: JSON.stringify({
+            action: 'renew_insurance',
+            ...payload,
+          }),
+        }
+      );
+      await refreshFleet();
+    },
+    [refreshFleet]
+  );
+
+  const addMaintenance = useCallback(
+    async (newLog: Partial<MaintenanceLog>) => {
+      const res = await apiJson<{ maintenanceLog: MaintenanceLog }>('/api/maintenance', {
+        method: 'POST',
+        body: JSON.stringify(newLog),
+      });
+      await refreshFleet();
+      return res.maintenanceLog;
+    },
+    [refreshFleet]
+  );
+
+  const updateMaintenance = useCallback(
+    async (log: MaintenanceLog) => {
+      const res = await apiJson<{ maintenanceLog: MaintenanceLog }>(
+        `/api/maintenance/${encodeURIComponent(log.id)}`,
+        {
+          method: 'PUT',
+          body: JSON.stringify(log),
+        }
+      );
+      await refreshFleet();
+      return res.maintenanceLog;
+    },
+    [refreshFleet]
+  );
+
+  const resolveMaintenance = useCallback(
+    async (
+      logId: string,
+      payload: {
+        cost: number;
+        partsReplaced: string[];
+        otherWorkDone?: string;
+        odometerReading?: number;
+        vendorName?: string;
+        invoiceRef?: string;
+        serviceDate?: string;
       }
-      return d;
-    }));
-  }, []);
+    ) => {
+      const res = await apiJson<{ maintenanceLog: MaintenanceLog }>(
+        `/api/maintenance/${encodeURIComponent(logId)}`,
+        {
+          method: 'PUT',
+          body: JSON.stringify({ action: 'resolve', ...payload }),
+        }
+      );
+      await refreshFleet();
+      return res.maintenanceLog;
+    },
+    [refreshFleet]
+  );
 
-  const deleteDriver = useCallback((id: string) => {
-    setDrivers(prev => {
-      const driverToDelete = prev.find(d => d.id === id);
-      if (driverToDelete) {
-        setVehicles(vPrev => vPrev.map(v => {
-          if (v.currentDriver === driverToDelete.name) {
-            return { ...v, currentDriver: 'Unassigned' };
-          }
-          return v;
-        }));
+  const deleteMaintenance = useCallback(
+    async (id: string) => {
+      await apiJson<{ ok: boolean }>(`/api/maintenance/${encodeURIComponent(id)}`, {
+        method: 'DELETE',
+      });
+      await refreshFleet();
+    },
+    [refreshFleet]
+  );
+
+  const addFuel = useCallback(
+    async (newLog: Partial<FuelLog>) => {
+      const res = await apiJson<{ fuelLog: FuelLog }>('/api/fuel', {
+        method: 'POST',
+        body: JSON.stringify(newLog),
+      });
+      await refreshFleet();
+      return res.fuelLog;
+    },
+    [refreshFleet]
+  );
+
+  const updateFuel = useCallback(
+    async (log: FuelLog) => {
+      const res = await apiJson<{ fuelLog: FuelLog }>(
+        `/api/fuel/${encodeURIComponent(log.id)}`,
+        {
+          method: 'PUT',
+          body: JSON.stringify(log),
+        }
+      );
+      await refreshFleet();
+      return res.fuelLog;
+    },
+    [refreshFleet]
+  );
+
+  const deleteFuel = useCallback(
+    async (id: string) => {
+      await apiJson<{ ok: boolean }>(`/api/fuel/${encodeURIComponent(id)}`, {
+        method: 'DELETE',
+      });
+      await refreshFleet();
+    },
+    [refreshFleet]
+  );
+
+  const addTrip = useCallback(
+    async (trip: Partial<TripLog>) => {
+      const res = await apiJson<{ tripLog: TripLog }>('/api/trips', {
+        method: 'POST',
+        body: JSON.stringify(trip),
+      });
+      await refreshFleet();
+      return res.tripLog;
+    },
+    [refreshFleet]
+  );
+
+  const updateTrip = useCallback(
+    async (trip: TripLog) => {
+      const res = await apiJson<{ tripLog: TripLog }>(
+        `/api/trips/${encodeURIComponent(trip.id)}`,
+        {
+          method: 'PUT',
+          body: JSON.stringify(trip),
+        }
+      );
+      await refreshFleet();
+      return res.tripLog;
+    },
+    [refreshFleet]
+  );
+
+  const completeTrip = useCallback(
+    async (
+      tripId: string,
+      payload: { endOdometer: number; returnTime: string; notes?: string }
+    ) => {
+      const res = await apiJson<{ tripLog: TripLog }>(
+        `/api/trips/${encodeURIComponent(tripId)}`,
+        {
+          method: 'PUT',
+          body: JSON.stringify({ action: 'complete', ...payload }),
+        }
+      );
+      await refreshFleet();
+      return res.tripLog;
+    },
+    [refreshFleet]
+  );
+
+  const deleteTrip = useCallback(
+    async (id: string) => {
+      await apiJson<{ ok: boolean }>(`/api/trips/${encodeURIComponent(id)}`, {
+        method: 'DELETE',
+      });
+      await refreshFleet();
+    },
+    [refreshFleet]
+  );
+
+  const updateSettings = useCallback(
+    async (newSettings: Partial<SystemSettings>) => {
+      const res = await apiJson<{ systemSettings: SystemSettings }>('/api/settings', {
+        method: 'PUT',
+        body: JSON.stringify(newSettings),
+      });
+      setSystemSettings(res.systemSettings);
+    },
+    []
+  );
+
+  const addStation = useCallback(
+    async (newStation: Partial<Station>) => {
+      const res = await apiJson<{ station: Station }>('/api/stations', {
+        method: 'POST',
+        body: JSON.stringify(newStation),
+      });
+      await refreshFleet();
+      return res.station;
+    },
+    [refreshFleet]
+  );
+
+  const updateStation = useCallback(
+    async (updatedStation: Station) => {
+      const res = await apiJson<{ station: Station }>(
+        `/api/stations/${encodeURIComponent(updatedStation.id)}`,
+        {
+          method: 'PUT',
+          body: JSON.stringify(updatedStation),
+        }
+      );
+      await refreshFleet();
+      return res.station;
+    },
+    [refreshFleet]
+  );
+
+  const deleteStation = useCallback(
+    async (stationId: string) => {
+      await apiJson<{ ok: boolean }>(`/api/stations/${encodeURIComponent(stationId)}`, {
+        method: 'DELETE',
+      });
+      await refreshFleet();
+    },
+    [refreshFleet]
+  );
+
+  const addDriver = useCallback(
+    async (newDriver: Partial<Driver>) => {
+      const res = await apiJson<{ driver: Driver }>('/api/drivers', {
+        method: 'POST',
+        body: JSON.stringify(newDriver),
+      });
+      await refreshFleet();
+      return res.driver;
+    },
+    [refreshFleet]
+  );
+
+  const updateDriver = useCallback(
+    async (updatedDriver: Driver) => {
+      const res = await apiJson<{ driver: Driver }>(
+        `/api/drivers/${encodeURIComponent(updatedDriver.id)}`,
+        {
+          method: 'PUT',
+          body: JSON.stringify(updatedDriver),
+        }
+      );
+      await refreshFleet();
+      return res.driver;
+    },
+    [refreshFleet]
+  );
+
+  const deleteDriver = useCallback(
+    async (id: string) => {
+      await apiJson<{ ok: boolean }>(`/api/drivers/${encodeURIComponent(id)}`, {
+        method: 'DELETE',
+      });
+      await refreshFleet();
+    },
+    [refreshFleet]
+  );
+
+  const addCMSItem = useCallback(
+    async (category: keyof CMSData, item: string): Promise<boolean> => {
+      const trimmed = item.trim();
+      if (!trimmed) return false;
+      try {
+        const res = await apiJson<{ cmsData: CMSData }>('/api/settings', {
+          method: 'POST',
+          body: JSON.stringify({ category, item: trimmed }),
+        });
+        setCmsData(res.cmsData);
+        return true;
+      } catch (err) {
+        toast.warning(
+          err instanceof Error ? err.message : 'Unable to add CMS option.',
+          'CMS Update Skipped'
+        );
+        return false;
       }
-      return prev.filter(d => d.id !== id);
+    },
+    [toast]
+  );
+
+  const deleteCMSItem = useCallback(
+    async (category: keyof CMSData, item: string): Promise<boolean> => {
+      try {
+        const res = await apiJson<{ cmsData: CMSData }>('/api/settings', {
+          method: 'DELETE',
+          body: JSON.stringify({ category, item }),
+        });
+        setCmsData(res.cmsData);
+        return true;
+      } catch (err) {
+        toast.warning(
+          err instanceof Error ? err.message : 'Unable to remove CMS option.',
+          'CMS Update Skipped'
+        );
+        return false;
+      }
+    },
+    [toast]
+  );
+
+  const resetDatabase = useCallback(async () => {
+    const res = await apiJson<{
+      stations: Station[];
+      vehicles: Vehicle[];
+      drivers: Driver[];
+      maintenanceLogs: MaintenanceLog[];
+      fuelLogs: FuelLog[];
+      assignmentLogs: AssignmentLog[];
+      tripLogs: TripLog[];
+      cmsData: CMSData;
+      systemSettings: SystemSettings;
+      auditLogs: FleetAuditLog[];
+    }>('/api/settings', {
+      method: 'POST',
+      body: JSON.stringify({ action: 'reset_database' }),
     });
-  }, []);
-
-  const addCMSItem = useCallback((category: keyof CMSData, item: string) => {
-    const trimmed = item.trim();
-    if (!trimmed) return;
-    setCmsData(prev => {
-      if (prev[category].includes(trimmed)) return prev;
-      return {
-        ...prev,
-        [category]: [...prev[category], trimmed]
-      };
-    });
-  }, []);
-
-  const deleteCMSItem = useCallback((category: keyof CMSData, item: string) => {
-    setCmsData(prev => ({
-      ...prev,
-      [category]: prev[category].filter(i => i !== item)
-    }));
-  }, []);
-
-  const resetDatabase = useCallback(() => {
-    setVehicles(INITIAL_VEHICLES);
-    setMaintenanceLogs(INITIAL_MAINTENANCE_LOGS);
-    setFuelLogs(INITIAL_FUEL_LOGS);
-    setAssignmentLogs(INITIAL_ASSIGNMENT_LOGS);
-    setStations(STATIONS);
-    setDrivers(INITIAL_DRIVERS);
-    setCmsData(DEFAULT_CMS_DATA);
-
-    setSystemSettings({
-      roadWorthyThreshold: 30,
-      insuranceThreshold: 30,
-      serviceReminderThreshold: 14,
-      serviceMonthsThreshold: 3,
-      serviceMileageThreshold: 5000,
-      adminName: "System Admin",
-      adminBranch: "DVLA Headquarters",
-      fuelPricePerLiter: 15
-    });
-    toast.success('Database reset successful. All values restored to initial seeds.', 'Database Restored');
-  }, [toast]);
-
-  const simulateFleetTravel = useCallback(() => {
-    const activeUnits = vehicles.filter(v => v.status === 'Active' || v.status === 'In Service');
-    if (activeUnits.length === 0) {
-      toast.warning('Simulation Aborted: No active vehicles in service.', 'No Active Fleet Units');
-      return;
-    }
-    
-    const shuffled = [...activeUnits].sort(() => 0.5 - Math.random());
-    const targets = shuffled.slice(0, Math.min(2, shuffled.length));
-    
-    targets.forEach(v => {
-      const vLogs = fuelLogs.filter(f => f.vehicleId === v.id);
-      const sorted = [...vLogs].sort((a,b) => b.odometerReading - a.odometerReading);
-      const currentOdo = sorted.length > 0 ? sorted[0].odometerReading : v.baseMileage;
-      
-      const distance = Math.floor(Math.random() * 120) + 60;
-      const newOdo = currentOdo + distance;
-      const liters = Math.round((distance * (10 / 100)) * 10) / 10;
-      const cost = Math.round(liters * systemSettings.fuelPricePerLiter);
-      
-      const newFuelLog: FuelLog = {
-        id: `f-sim-${Date.now()}-${v.id}`,
-        vehicleId: v.id,
-        date: '2026-06-12',
-        liters,
-        cost,
-        odometerReading: newOdo
-      };
-      
-      setFuelLogs(prev => [newFuelLog, ...prev]);
-    });
+    applyBootstrap(res);
     toast.success(
-      'Simulated fleet travel logged. Check Fuel Tracking or Performance Reports for updated distances.',
-      'Simulation Complete'
+      'Database reset successful. All values restored to initial DVLA seeds.',
+      'Database Restored'
     );
-  }, [vehicles, fuelLogs, systemSettings.fuelPricePerLiter, toast]);
+  }, [applyBootstrap, toast]);
+
+  const simulateFleetTravel = useCallback(async () => {
+    try {
+      const res = await apiJson<{ fuelLogs: FuelLog[] }>('/api/fuel', {
+        method: 'POST',
+        body: JSON.stringify({ action: 'simulate' }),
+      });
+      await refreshFleet();
+      toast.success(
+        `Simulated ${res.fuelLogs.length} fleet travel dispatch(es) and persisted to database.`,
+        'Simulation Complete'
+      );
+    } catch (err) {
+      toast.warning(
+        err instanceof Error ? err.message : 'Simulation failed.',
+        'Simulation Error'
+      );
+    }
+  }, [refreshFleet, toast]);
+
+  if (loading) {
+    return <LogoSpinner fullScreen size="lg" label="Loading DVLA Fleet database..." />;
+  }
 
   return (
-    <FleetContext.Provider value={{
-      vehicles,
-      maintenanceLogs,
-      fuelLogs,
-      assignmentLogs,
-      stations,
-      systemSettings,
-      drivers,
-      cmsData,
-      addVehicle,
-      updateVehicle,
-      deleteVehicle,
-      addMaintenance,
-      resolveMaintenance,
-      renewRoadWorthy,
-      renewInsurance,
-      addFuel,
-      reassignVehicle,
-      updateSettings,
-      addStation,
-      updateStation,
-      deleteStation,
-      addDriver,
-      updateDriver,
-      deleteDriver,
-      addCMSItem,
-      deleteCMSItem,
-      resetDatabase,
-      simulateFleetTravel,
-      theme,
-      toggleTheme
-    }}>
+    <FleetContext.Provider
+      value={{
+        currentUser,
+        loading,
+        vehicles,
+        maintenanceLogs,
+        fuelLogs,
+        assignmentLogs,
+        tripLogs,
+        stations,
+        systemSettings,
+        drivers,
+        cmsData,
+        auditLogs,
+        refreshFleet,
+        getVehicleCurrentOdometer,
+        addVehicle,
+        bulkImportVehicles,
+        updateVehicle,
+        deleteVehicle,
+        addMaintenance,
+        updateMaintenance,
+        resolveMaintenance,
+        deleteMaintenance,
+        renewRoadWorthy,
+        renewInsurance,
+        addFuel,
+        updateFuel,
+        deleteFuel,
+        addTrip,
+        updateTrip,
+        completeTrip,
+        deleteTrip,
+        reassignVehicle,
+        updateSettings,
+        addStation,
+        updateStation,
+        deleteStation,
+        addDriver,
+        updateDriver,
+        deleteDriver,
+        addCMSItem,
+        deleteCMSItem,
+        resetDatabase,
+        simulateFleetTravel,
+        theme,
+        toggleTheme,
+      }}
+    >
       {children}
     </FleetContext.Provider>
   );

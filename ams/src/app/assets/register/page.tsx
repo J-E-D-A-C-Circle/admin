@@ -1,9 +1,10 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { api } from '@/lib/api';
-import { Loader2, AlertCircle, Plus, X } from 'lucide-react';
+import { Loader2, AlertCircle, Plus, X, ShieldAlert, CalendarClock } from 'lucide-react';
 import {
   Select,
   SelectContent,
@@ -22,6 +23,7 @@ export default function AssetRegisterPage() {
   const [pageLoading, setPageLoading] = useState(true);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
+  const [userRole, setUserRole] = useState<string>('');
 
   // Form fields
   const [form, setForm] = useState({
@@ -41,13 +43,28 @@ export default function AssetRegisterPage() {
     licensePlate: '',
     engineNumber: '',
     purchaseValue: '',
+    warrantyExpiry: '',
+    insuranceExpiry: '',
+    roadworthyExpiry: '',
+    calibrationDueDate: '',
   });
 
-  const [filteredSubcategories, setFilteredSubcategories] = useState<any[]>([]);
-  const [filteredStations, setFilteredStations] = useState<any[]>([]);
-  const [filteredEmployees, setFilteredEmployees] = useState<any[]>([]);
-
   const isVehicle = lookups.categories?.find((c: any) => c.id === parseInt(form.categoryId))?.name === 'Vehicles';
+
+  const filteredSubcategories = useMemo(() => {
+    if (!form.categoryId || !lookups.subcategories) return [];
+    return lookups.subcategories.filter((s: any) => s.categoryId === parseInt(form.categoryId));
+  }, [form.categoryId, lookups.subcategories]);
+
+  const filteredStations = useMemo(() => {
+    if (!form.regionId || !lookups.stations) return [];
+    return lookups.stations.filter((s: any) => s.regionId === parseInt(form.regionId));
+  }, [form.regionId, lookups.stations]);
+
+  const filteredEmployees = useMemo(() => {
+    if (!form.stationId || !lookups.employees) return [];
+    return lookups.employees.filter((e: any) => e.stationId === parseInt(form.stationId));
+  }, [form.stationId, lookups.employees]);
 
   // Employee creation states
   const [showEmployeeModal, setShowEmployeeModal] = useState(false);
@@ -74,10 +91,14 @@ export default function AssetRegisterPage() {
   };
 
   useEffect(() => {
+    try {
+      const u = localStorage.getItem('dams_user');
+      if (u) setUserRole(JSON.parse(u).role || '');
+    } catch {}
     fetchLookups().finally(() => setPageLoading(false));
   }, []);
 
-  // Sync employee modal dropdowns when it opens or parent region/station/dept changes
+  // Sync employee modal dropdowns only when modal opens
   useEffect(() => {
     if (showEmployeeModal) {
       setEmpForm({
@@ -90,7 +111,8 @@ export default function AssetRegisterPage() {
       });
       setEmpError('');
     }
-  }, [showEmployeeModal, form.regionId, form.stationId, form.departmentId]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [showEmployeeModal]);
 
   // Sync stations in employee modal when its region changes
   useEffect(() => {
@@ -106,45 +128,6 @@ export default function AssetRegisterPage() {
   const updateForm = (field: string, value: string) => {
     setForm((prev) => ({ ...prev, [field]: value }));
   };
-
-  // Filter subcategories when category changes
-  useEffect(() => {
-    if (form.categoryId && lookups.subcategories) {
-      setFilteredSubcategories(
-        lookups.subcategories.filter((s: any) => s.categoryId === parseInt(form.categoryId))
-      );
-      updateForm('subcategoryId', '');
-    }
-  }, [form.categoryId, lookups.subcategories]);
-
-  // Filter stations when region changes
-  useEffect(() => {
-    if (form.regionId && lookups.stations) {
-      setFilteredStations(
-        lookups.stations.filter((s: any) => s.regionId === parseInt(form.regionId))
-      );
-      updateForm('stationId', '');
-      updateForm('assignedEmployeeId', '');
-    }
-  }, [form.regionId, lookups.stations]);
-
-  // Filter employees when station changes
-  useEffect(() => {
-    if (form.stationId && lookups.employees) {
-      const filtered = lookups.employees.filter((e: any) => e.stationId === parseInt(form.stationId));
-      setFilteredEmployees(filtered);
-      
-      // Only reset assignedEmployeeId if it is not in the filtered list
-      if (form.assignedEmployeeId && !filtered.some((e: any) => String(e.id) === form.assignedEmployeeId)) {
-        updateForm('assignedEmployeeId', '');
-      }
-    } else {
-      setFilteredEmployees([]);
-      if (form.assignedEmployeeId) {
-        updateForm('assignedEmployeeId', '');
-      }
-    }
-  }, [form.stationId, lookups.employees, form.assignedEmployeeId]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -170,6 +153,10 @@ export default function AssetRegisterPage() {
         subLocation: form.subLocation.trim() || null,
         assignedEmployeeId: form.assignedEmployeeId ? parseInt(form.assignedEmployeeId) : null,
         acquisitionDate: form.acquisitionDate,
+        warrantyExpiry: form.warrantyExpiry || null,
+        insuranceExpiry: form.insuranceExpiry || null,
+        roadworthyExpiry: form.roadworthyExpiry || null,
+        calibrationDueDate: form.calibrationDueDate || null,
       };
 
       const res = await api.createAsset(payload);
@@ -209,11 +196,13 @@ export default function AssetRegisterPage() {
       );
 
       if (newEmp) {
-        if (newEmp.stationId !== parseInt(form.stationId)) {
-          updateForm('regionId', String(empForm.regionId));
-          updateForm('stationId', String(newEmp.stationId));
-        }
-        updateForm('assignedEmployeeId', String(newEmp.id));
+        setForm((prev) => ({
+          ...prev,
+          regionId: empForm.regionId || prev.regionId,
+          stationId: String(newEmp.stationId),
+          departmentId: empForm.departmentId || prev.departmentId,
+          assignedEmployeeId: String(newEmp.id),
+        }));
       }
 
       setShowEmployeeModal(false);
@@ -228,6 +217,24 @@ export default function AssetRegisterPage() {
     return (
       <div className="flex h-96 items-center justify-center">
         <LogoSpinner size="lg" label="Loading registration data..." />
+      </div>
+    );
+  }
+
+  if (userRole && userRole !== 'Super Admin' && userRole !== 'Asset Officer') {
+    return (
+      <div className="max-w-xl mx-auto mt-16 p-8 bg-slate-900 border border-slate-800 rounded-2xl text-center space-y-4">
+        <ShieldAlert className="w-10 h-10 text-amber-400 mx-auto" />
+        <h1 className="text-xl font-bold text-white">Read-Only Access</h1>
+        <p className="text-sm text-slate-400">
+          Your role (<span className="font-semibold text-slate-200">{userRole}</span>) does not have permission to register new assets.
+        </p>
+        <Link
+          href="/assets"
+          className="inline-flex items-center px-4 py-2 bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold rounded-lg text-sm"
+        >
+          Return to Asset Registry
+        </Link>
       </div>
     );
   }
@@ -281,7 +288,9 @@ export default function AssetRegisterPage() {
               <label className={labelClass}>Category *</label>
               <Select
                 value={form.categoryId}
-                onValueChange={(val) => updateForm('categoryId', val)}
+                onValueChange={(val) =>
+                  setForm((prev) => ({ ...prev, categoryId: val, subcategoryId: '' }))
+                }
               >
                 <SelectTrigger className="w-full">
                   <SelectValue placeholder="Select category" />
@@ -427,7 +436,9 @@ export default function AssetRegisterPage() {
               <label className={labelClass}>Region *</label>
               <Select
                 value={form.regionId}
-                onValueChange={(val) => updateForm('regionId', val)}
+                onValueChange={(val) =>
+                  setForm((prev) => ({ ...prev, regionId: val, stationId: '', assignedEmployeeId: '' }))
+                }
               >
                 <SelectTrigger className="w-full">
                   <SelectValue placeholder="Select region" />
@@ -445,7 +456,9 @@ export default function AssetRegisterPage() {
               <label className={labelClass}>Station *</label>
               <Select
                 value={form.stationId}
-                onValueChange={(val) => updateForm('stationId', val)}
+                onValueChange={(val) =>
+                  setForm((prev) => ({ ...prev, stationId: val, assignedEmployeeId: '' }))
+                }
                 disabled={!form.regionId}
               >
                 <SelectTrigger className="w-full">
@@ -521,6 +534,55 @@ export default function AssetRegisterPage() {
                   ))}
                 </SelectContent>
               </Select>
+            </div>
+          </div>
+        </div>
+
+        {/* Compliance & Expiry Tracking (Optional) */}
+        <div className="p-6 bg-slate-900 border border-slate-800 rounded-xl space-y-5">
+          <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+            <h2 className="text-sm font-bold text-white uppercase tracking-wider flex items-center gap-2">
+              <CalendarClock className="w-4 h-4 text-amber-500" />
+              <span>Compliance, Warranty &amp; Expiry Dates</span>
+            </h2>
+            <span className="text-xs text-slate-500">Optional — enables expiry alerts &amp; compliance reporting</span>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-5">
+            <div>
+              <label className={labelClass}>Warranty Expiry</label>
+              <input
+                type="date"
+                value={form.warrantyExpiry}
+                onChange={(e) => updateForm('warrantyExpiry', e.target.value)}
+                className={inputClass}
+              />
+            </div>
+            <div>
+              <label className={labelClass}>Insurance Expiry</label>
+              <input
+                type="date"
+                value={form.insuranceExpiry}
+                onChange={(e) => updateForm('insuranceExpiry', e.target.value)}
+                className={inputClass}
+              />
+            </div>
+            <div>
+              <label className={labelClass}>Roadworthy Expiry</label>
+              <input
+                type="date"
+                value={form.roadworthyExpiry}
+                onChange={(e) => updateForm('roadworthyExpiry', e.target.value)}
+                className={inputClass}
+              />
+            </div>
+            <div>
+              <label className={labelClass}>Calibration Due Date</label>
+              <input
+                type="date"
+                value={form.calibrationDueDate}
+                onChange={(e) => updateForm('calibrationDueDate', e.target.value)}
+                className={inputClass}
+              />
             </div>
           </div>
         </div>

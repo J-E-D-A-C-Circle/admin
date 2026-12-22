@@ -1,27 +1,38 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/db';
 import { assets, stations, assetCategories, disposals, users } from '@/db/schema';
-import { eq, and, sql } from 'drizzle-orm';
-import { verifyAuth, unauthorizedResponse } from '@/lib/auth-helper';
+import { eq, and, gte, lte, sql } from 'drizzle-orm';
+import {
+  verifyAuth,
+  getScopeWhere,
+  parseStartOfDay,
+  parseEndOfDay,
+  unauthorizedResponse,
+} from '@/lib/auth-helper';
 
 export async function GET(req: NextRequest) {
   try {
-    const caller = verifyAuth(req);
+    const caller = await verifyAuth(req);
     if (!caller) return unauthorizedResponse();
 
+    const scope = getScopeWhere(caller);
     const { searchParams } = new URL(req.url);
     const regionId = searchParams.get('regionId');
     const stationId = searchParams.get('stationId');
     const categoryId = searchParams.get('categoryId');
-    const startDate = searchParams.get('startDate');
-    const endDate = searchParams.get('endDate');
+    const startDate = parseStartOfDay(searchParams.get('startDate'));
+    const endDate = parseEndOfDay(searchParams.get('endDate'));
 
     const conditions = [eq(assets.status, 'Obsolete')];
-    if (regionId) conditions.push(eq(assets.regionId, parseInt(regionId, 10)));
-    if (stationId) conditions.push(eq(assets.stationId, parseInt(stationId, 10)));
+    if (scope.regionId) conditions.push(eq(assets.regionId, scope.regionId));
+    else if (regionId) conditions.push(eq(assets.regionId, parseInt(regionId, 10)));
+
+    if (scope.stationId) conditions.push(eq(assets.stationId, scope.stationId));
+    else if (stationId) conditions.push(eq(assets.stationId, parseInt(stationId, 10)));
+
     if (categoryId) conditions.push(eq(assets.categoryId, parseInt(categoryId, 10)));
-    if (startDate) conditions.push(sql`${assets.updatedAt} >= ${startDate}`);
-    if (endDate) conditions.push(sql`${assets.updatedAt} <= ${endDate}`);
+    if (startDate) conditions.push(gte(assets.updatedAt, startDate));
+    if (endDate) conditions.push(lte(assets.updatedAt, endDate));
 
     const rows = await db
       .select({
@@ -61,8 +72,8 @@ export async function GET(req: NextRequest) {
         location: a.location || '—',
         disposalMethod: disposal?.disposalMethod?.replace('_', ' ') || 'Marked Obsolete',
         disposalDate: disposal?.disposalDate || a.updatedAt,
-        purchaseValue: a.purchaseValue ? `GHS ${a.purchaseValue}` : '—',
-        realisedValue: disposal?.realisedValue ? `GHS ${disposal.realisedValue}` : '—',
+        purchaseValue: a.purchaseValue ? `GHS ${Number(a.purchaseValue).toLocaleString()}` : '—',
+        realisedValue: disposal?.realisedValue ? `GHS ${Number(disposal.realisedValue).toLocaleString()}` : '—',
         authorisedBy: disposal?.authorisedBy || '—',
         notes: disposal?.notes || '—',
       });

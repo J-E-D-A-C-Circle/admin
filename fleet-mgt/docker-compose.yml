@@ -4,12 +4,12 @@ services:
     container_name: fleet-db
     restart: always
     environment:
-      MYSQL_ROOT_PASSWORD: fleet_root_password
-      MYSQL_DATABASE: fleet_db
-      MYSQL_USER: fleet_user
-      MYSQL_PASSWORD: fleet_password
+      MYSQL_ROOT_PASSWORD: ${FLEET_DB_ROOT_PASSWORD:-fleet_root_password}
+      MYSQL_DATABASE: ${FLEET_DB_NAME:-fleet_db}
+      MYSQL_USER: ${FLEET_DB_USER:-fleet_user}
+      MYSQL_PASSWORD: ${FLEET_DB_PASSWORD:-fleet_password}
     ports:
-      - '3309:3306'
+      - '127.0.0.1:3309:3306'
     volumes:
       - fleet_db_data:/var/lib/mysql
       - ./src/db/init.sql:/docker-entrypoint-initdb.d/01_init.sql:ro
@@ -17,7 +17,7 @@ services:
       - fleet-network
       - dvla-admin-net
     healthcheck:
-      test: [ "CMD-SHELL", "mysqladmin ping -h localhost -u $$MYSQL_USER -p$$MYSQL_PASSWORD" ]
+      test: ["CMD-SHELL", "mysqladmin ping -h localhost -u $$MYSQL_USER -p$$MYSQL_PASSWORD"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -26,13 +26,14 @@ services:
   fleet-phpmyadmin:
     image: phpmyadmin/phpmyadmin
     container_name: fleet-phpmyadmin
+    profiles: ["tools"]
     restart: always
     ports:
-      - '8083:80'
+      - '127.0.0.1:8083:80'
     environment:
       - PMA_HOST=fleet-db
-      - PMA_USER=fleet_user
-      - PMA_PASSWORD=fleet_password
+      - PMA_USER=${FLEET_DB_USER:-fleet_user}
+      - PMA_PASSWORD=${FLEET_DB_PASSWORD:-fleet_password}
     depends_on:
       fleet-db:
         condition: service_healthy
@@ -50,16 +51,54 @@ services:
       - '3003:3003'
     environment:
       - HOSTNAME=0.0.0.0
-      - DATABASE_URL=mysql://fleet_user:fleet_password@fleet-db:3306/fleet_db
-      - JWT_SECRET=super-secure-dvla-fleet-jwt-secret-key-2026
+      - DATABASE_URL=mysql://${FLEET_DB_USER:-fleet_user}:${FLEET_DB_PASSWORD:-fleet_password}@fleet-db:3306/${FLEET_DB_NAME:-fleet_db}
+      - JWT_SECRET=${FLEET_JWT_SECRET:-${JWT_SECRET:-super-secure-dvla-fleet-jwt-secret-key-2026}}
+      - COOKIE_SECURE=${COOKIE_SECURE:-false}
       - PORT=3003
       - NODE_ENV=production
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3003/api/health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 25s
     depends_on:
       fleet-db:
         condition: service_healthy
     networks:
       - fleet-network
       - dvla-admin-net
+
+  # Daily automatic MySQL backup (gzip dumps in ./backups, 14 days retention)
+  fleet-db-backup:
+    image: mysql:8.0
+    container_name: fleet-db-backup
+    restart: always
+    environment:
+      MYSQL_PWD: ${FLEET_DB_PASSWORD:-fleet_password}
+      FLEET_DB_USER: ${FLEET_DB_USER:-fleet_user}
+      FLEET_DB_NAME: ${FLEET_DB_NAME:-fleet_db}
+    volumes:
+      - ./backups:/backups
+    depends_on:
+      fleet-db:
+        condition: service_healthy
+    networks:
+      - fleet-network
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        while true; do
+          f=/backups/fleet_db_$$(date +%Y%m%d_%H%M%S).sql.gz
+          if mysqldump -h fleet-db -u "$$FLEET_DB_USER" --single-transaction --no-tablespaces "$$FLEET_DB_NAME" | gzip > $$f; then
+            echo "Fleet Backup written: $$f"
+          else
+            echo "Fleet Backup FAILED" >&2
+            rm -f $$f
+          fi
+          find /backups -name 'fleet_db_*.sql.gz' -mtime +14 -delete
+          sleep 86400
+        done
 
 volumes:
   fleet_db_data:

@@ -5,9 +5,10 @@ import * as s from '@/db/schema';
 import { emsAuth, serverError, isDuplicateOn } from '@/lib/ems-server';
 import { logAudit } from '@/lib/audit-helper';
 import { ensureCmsSchema, DEFAULT_CMS_SETTINGS } from '@/lib/ensureCmsSchema';
+import { previousMonth, returnDeadline, monthLabel, type EmsPerms } from '@/lib/ems-constants';
 
-function canManageCms(perms: { isEms: boolean }): boolean {
-  return perms.isEms;
+function canManageCms(perms: EmsPerms): boolean {
+  return perms.isEms && !perms.isFinanceAudit;
 }
 
 async function generateUniqueRegionCode(regionName: string): Promise<string> {
@@ -58,8 +59,8 @@ async function generateUniqueStationCode(stationName: string): Promise<string> {
 
 /**
  * GET /api/ems/cms
- * Returns all CMS managed entities: offices (with live compliance stats), regions, departments,
- * document purposes, and system/imprest settings.
+ * Returns all CMS managed entities: offices (with live compliance stats evaluated on the previous completed month),
+ * regions, departments, document purposes, and system/imprest settings.
  */
 export async function GET(req: NextRequest) {
   try {
@@ -73,13 +74,15 @@ export async function GET(req: NextRequest) {
     const currentMonth = now.getMonth() + 1;
     const startOfMonth = new Date(currentYear, currentMonth - 1, 1);
     const endOfMonth = new Date(currentYear, currentMonth, 1);
+    const prev = previousMonth(now);
 
     const [
       regionRows,
       stationRows,
       deptRows,
       returnRows,
-      dispatchAgg,
+      dispatchMonthAgg,
+      dispatchLastAgg,
       purposeRowsRaw,
       settingRowsRaw,
     ] = await Promise.all([
@@ -96,6 +99,7 @@ export async function GET(req: NextRequest) {
         .where(isNull(s.stations.deletedAt))
         .orderBy(s.stations.name),
       db.select().from(s.emsDepartments).orderBy(s.emsDepartments.name),
+      // Evaluate compliance against the previous completed month's return (due 5th of current month)
       db
         .select({
           stationId: s.emsMonthlyReturns.stationId,
@@ -104,8 +108,8 @@ export async function GET(req: NextRequest) {
         .from(s.emsMonthlyReturns)
         .where(
           and(
-            eq(s.emsMonthlyReturns.year, currentYear),
-            eq(s.emsMonthlyReturns.month, currentMonth)
+            eq(s.emsMonthlyReturns.year, prev.year),
+            eq(s.emsMonthlyReturns.month, prev.month)
           )
         ),
       db
@@ -113,7 +117,6 @@ export async function GET(req: NextRequest) {
           stationId: s.emsDispatches.stationId,
           count: sql<number>`count(*)`,
           totalCost: sql<string>`coalesce(sum(${s.emsDispatches.cost}), 0)`,
-          lastDate: sql<string>`max(${s.emsDispatches.dispatchDate})`,
         })
         .from(s.emsDispatches)
         .where(
@@ -122,6 +125,13 @@ export async function GET(req: NextRequest) {
             sql`${s.emsDispatches.dispatchDate} < ${endOfMonth}`
           )
         )
+        .groupBy(s.emsDispatches.stationId),
+      db
+        .select({
+          stationId: s.emsDispatches.stationId,
+          lastDate: sql<string>`max(${s.emsDispatches.dispatchDate})`,
+        })
+        .from(s.emsDispatches)
         .groupBy(s.emsDispatches.stationId),
       db.execute(sql`SELECT id, name, description, created_at FROM ems_purposes ORDER BY id ASC`),
       db.execute(sql`SELECT setting_key, setting_value FROM ems_settings`),
@@ -140,11 +150,13 @@ export async function GET(req: NextRequest) {
     const inactivityDays = Math.max(1, Number(settings.inactivity_alert_days) || 7);
     const inactivityCutoff = new Date();
     inactivityCutoff.setDate(inactivityCutoff.getDate() - inactivityDays);
-    const isPastDeadline = now.getDate() > cutoffDay;
+    const prevDeadline = returnDeadline(prev.year, prev.month, cutoffDay);
+    const isPastDeadline = now.getTime() > prevDeadline.getTime();
 
     const regionMap = new Map(regionRows.map((r) => [r.id, r]));
     const returnMap = new Map(returnRows.map((r) => [r.stationId, r]));
-    const dispatchMap = new Map(dispatchAgg.map((d) => [d.stationId, d]));
+    const dispatchMonthMap = new Map(dispatchMonthAgg.map((d) => [d.stationId, d]));
+    const dispatchLastMap = new Map(dispatchLastAgg.map((d) => [d.stationId, d.lastDate]));
 
     const deptCountByStation = new Map<number, number>();
     deptRows.forEach((d) => {
@@ -159,8 +171,9 @@ export async function GET(req: NextRequest) {
     const offices = stationRows.map((st) => {
       const reg = regionMap.get(st.regionId);
       const ret = returnMap.get(st.id);
-      const disp = dispatchMap.get(st.id);
-      const lastDate = disp?.lastDate ? new Date(disp.lastDate) : null;
+      const disp = dispatchMonthMap.get(st.id);
+      const lastDateRaw = dispatchLastMap.get(st.id) || null;
+      const lastDate = lastDateRaw ? new Date(lastDateRaw) : null;
       const isInactive = !lastDate || lastDate < inactivityCutoff;
 
       let compliance: 'Green' | 'Yellow' | 'Red';
@@ -183,7 +196,7 @@ export async function GET(req: NextRequest) {
         departmentCount: deptCountByStation.get(st.id) || 0,
         lettersThisMonth: Number(disp?.count || 0),
         costThisMonth: parseFloat(disp?.totalCost || '0'),
-        lastDispatchDate: disp?.lastDate || null,
+        lastDispatchDate: lastDateRaw,
         returnStatus: ret?.status || 'Not Submitted',
         compliance,
       };
@@ -226,13 +239,14 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({
       success: true,
       canManage: canManageCms(a.perms),
+      compliancePeriod: monthLabel(prev.year, prev.month),
       offices,
       regions,
       departments,
       purposes,
       settings,
     });
-  } catch (err: any) {
+  } catch (err) {
     return serverError(err, 'load ems cms data');
   }
 }
@@ -243,7 +257,7 @@ export async function GET(req: NextRequest) {
  */
 export async function POST(req: NextRequest) {
   try {
-    const a = emsAuth(req, canManageCms, 'Only Administrators and HQ Directors can manage CMS content');
+    const a = emsAuth(req, canManageCms, 'Read-only Finance & Audit accounts cannot modify CMS content');
     if (a instanceof NextResponse) return a;
 
     await ensureCmsSchema();
@@ -368,7 +382,7 @@ export async function POST(req: NextRequest) {
         await logAudit('CMS Purpose Created', a.user.sub, req, `Purpose #${id}: ${name}`);
         return NextResponse.json({ success: true, id, message: `Document purpose "${name}" added.` }, { status: 201 });
       } catch (err: any) {
-        if (err?.code === 'ER_DUP_ENTRY') {
+        if (err?.code === 'ER_DUP_ENTRY' || err?.cause?.code === 'ER_DUP_ENTRY') {
           return NextResponse.json(
             { success: false, message: `Document purpose "${name}" already exists.` },
             { status: 409 }
@@ -379,7 +393,7 @@ export async function POST(req: NextRequest) {
     }
 
     return NextResponse.json({ success: false, message: 'Unsupported CMS entity type.' }, { status: 400 });
-  } catch (err: any) {
+  } catch (err) {
     return serverError(err, 'create ems cms item');
   }
 }
@@ -390,7 +404,7 @@ export async function POST(req: NextRequest) {
  */
 export async function PUT(req: NextRequest) {
   try {
-    const a = emsAuth(req, canManageCms, 'Only Administrators and HQ Directors can edit CMS content');
+    const a = emsAuth(req, canManageCms, 'Read-only Finance & Audit accounts cannot edit CMS content');
     if (a instanceof NextResponse) return a;
 
     await ensureCmsSchema();
@@ -475,7 +489,7 @@ export async function PUT(req: NextRequest) {
         await logAudit('CMS Purpose Updated', a.user.sub, req, `Purpose #${id}: ${name}`);
         return NextResponse.json({ success: true, message: `Document purpose "${name}" updated.` });
       } catch (err: any) {
-        if (err?.code === 'ER_DUP_ENTRY') {
+        if (err?.code === 'ER_DUP_ENTRY' || err?.cause?.code === 'ER_DUP_ENTRY') {
           return NextResponse.json({ success: false, message: 'Another purpose already has that name.' }, { status: 409 });
         }
         throw err;
@@ -499,7 +513,7 @@ export async function PUT(req: NextRequest) {
     }
 
     return NextResponse.json({ success: false, message: 'Unsupported CMS entity type.' }, { status: 400 });
-  } catch (err: any) {
+  } catch (err) {
     return serverError(err, 'update ems cms item');
   }
 }
@@ -509,7 +523,7 @@ export async function PUT(req: NextRequest) {
  */
 export async function DELETE(req: NextRequest) {
   try {
-    const a = emsAuth(req, canManageCms, 'Only Administrators and HQ Directors can delete CMS items');
+    const a = emsAuth(req, canManageCms, 'Read-only Finance & Audit accounts cannot delete CMS items');
     if (a instanceof NextResponse) return a;
 
     await ensureCmsSchema();
@@ -564,7 +578,7 @@ export async function DELETE(req: NextRequest) {
     }
 
     return NextResponse.json({ success: false, message: 'Unsupported CMS entity type.' }, { status: 400 });
-  } catch (err: any) {
+  } catch (err) {
     return serverError(err, 'delete ems cms item');
   }
 }

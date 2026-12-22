@@ -21,6 +21,8 @@ import {
 } from '@/components/ui/select';
 import { LogoSpinner } from '@/components/ui/logo-spinner';
 import { useToast } from '@/components/ui/toast';
+import { ConfirmModal } from '@/components/ui/confirm-modal';
+import { extractAssetIdFromQr } from '@/lib/utils';
 
 interface CampaignSummary {
   id: number;
@@ -72,6 +74,11 @@ export function AuditCampaignsPanel() {
   const [scanStatus, setScanStatus] = useState<'Verified' | 'Missing' | 'Damaged'>('Verified');
   const [scanMessage, setScanMessage] = useState('');
   const [scanning, setScanning] = useState(false);
+  const [userRole, setUserRole] = useState<string>('');
+  const [showConfirmMissing, setShowConfirmMissing] = useState(false);
+  const [closingCampaign, setClosingCampaign] = useState(false);
+
+  const canManageCampaigns = userRole === 'Super Admin' || userRole === 'Asset Officer';
 
   const refreshCampaigns = async () => {
     try {
@@ -86,6 +93,10 @@ export function AuditCampaignsPanel() {
   };
 
   useEffect(() => {
+    try {
+      const u = localStorage.getItem('dams_user');
+      if (u) setUserRole(JSON.parse(u).role || '');
+    } catch {}
     let active = true;
     Promise.all([api.getAuditCampaigns(), api.getLookups()])
       .then(([list, lkp]) => {
@@ -149,9 +160,7 @@ export function AuditCampaignsPanel() {
     setScanning(true);
     setScanMessage('');
 
-    let assetId = scanInput.trim();
-    const match = assetId.match(/\/assets\/([^/?#]+)/i);
-    if (match?.[1]) assetId = decodeURIComponent(match[1]);
+    const assetId = extractAssetIdFromQr(scanInput) || scanInput.trim();
 
     try {
       const res = await api.scanAuditCampaignItem(activeCampaign.id, {
@@ -174,15 +183,19 @@ export function AuditCampaignsPanel() {
 
   const handleCompleteCampaign = async (markRemainingMissing: boolean) => {
     if (!activeCampaign) return;
+    setClosingCampaign(true);
     try {
       await api.completeAuditCampaign(activeCampaign.id, markRemainingMissing);
       toast.success(`Campaign "${activeCampaign.title}" closed successfully.`, 'Audit Completed');
+      setShowConfirmMissing(false);
       setActiveCampaign(null);
       await refreshCampaigns();
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Failed to close campaign';
       setError(msg);
       toast.error(msg, 'Audit Error');
+    } finally {
+      setClosingCampaign(false);
     }
   };
 
@@ -198,14 +211,16 @@ export function AuditCampaignsPanel() {
             Run targeted station or category audits and check off assets continuously by Asset ID or QR scan.
           </p>
         </div>
-        <button
-          type="button"
-          onClick={() => setShowCreate(true)}
-          className="px-3.5 py-2 bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold rounded-lg text-xs flex items-center space-x-1.5 self-start sm:self-auto"
-        >
-          <Plus className="w-3.5 h-3.5" />
-          <span>New Audit Campaign</span>
-        </button>
+        {canManageCampaigns && (
+          <button
+            type="button"
+            onClick={() => setShowCreate(true)}
+            className="px-3.5 py-2 bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold rounded-lg text-xs flex items-center space-x-1.5 self-start sm:self-auto"
+          >
+            <Plus className="w-3.5 h-3.5" />
+            <span>New Audit Campaign</span>
+          </button>
+        )}
       </div>
 
       {error && (
@@ -379,7 +394,7 @@ export function AuditCampaignsPanel() {
               </button>
             </div>
 
-            {activeCampaign.status === 'Active' && (
+            {activeCampaign.status === 'Active' && canManageCampaigns && (
               <form onSubmit={handleScanSubmit} className="p-4 border-b border-slate-800 bg-slate-950/50 space-y-2">
                 <div className="flex flex-col sm:flex-row gap-2">
                   <div className="relative flex-1">
@@ -469,19 +484,21 @@ export function AuditCampaignsPanel() {
               )}
             </div>
 
-            {activeCampaign.status === 'Active' && (
+            {activeCampaign.status === 'Active' && canManageCampaigns && (
               <div className="p-4 border-t border-slate-800 flex flex-wrap items-center justify-end gap-2 bg-slate-950/40">
                 <button
                   type="button"
+                  disabled={closingCampaign}
                   onClick={() => void handleCompleteCampaign(false)}
-                  className="px-3.5 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-lg text-xs font-semibold"
+                  className="px-3.5 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-lg text-xs font-semibold cursor-pointer"
                 >
                   Close Campaign
                 </button>
                 <button
                   type="button"
-                  onClick={() => void handleCompleteCampaign(true)}
-                  className="px-3.5 py-2 bg-red-600 hover:bg-red-500 text-white rounded-lg text-xs font-bold"
+                  disabled={closingCampaign}
+                  onClick={() => setShowConfirmMissing(true)}
+                  className="px-3.5 py-2 bg-red-600 hover:bg-red-500 text-white rounded-lg text-xs font-bold cursor-pointer"
                 >
                   Close &amp; Mark Pending as Missing
                 </button>
@@ -490,6 +507,26 @@ export function AuditCampaignsPanel() {
           </div>
         </div>
       )}
+
+      <ConfirmModal
+        open={showConfirmMissing && Boolean(activeCampaign)}
+        title="Close Campaign & Mark Pending Missing?"
+        description={
+          <span>
+            Are you sure you want to close{' '}
+            <strong className="text-white">{activeCampaign?.title}</strong> and mark all{' '}
+            <strong className="text-red-400">
+              {items.filter((i) => i.status === 'Pending').length} pending asset(s)
+            </strong>{' '}
+            as <strong className="text-red-400">Missing</strong>? This will lock the campaign checklist.
+          </span>
+        }
+        confirmLabel="Close & Mark Missing"
+        variant="danger"
+        loading={closingCampaign}
+        onCancel={() => setShowConfirmMissing(false)}
+        onConfirm={() => handleCompleteCampaign(true)}
+      />
     </div>
   );
 }

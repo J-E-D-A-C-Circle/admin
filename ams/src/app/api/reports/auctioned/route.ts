@@ -2,11 +2,18 @@ import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/db';
 import { assets, assetCategories, regions, stations, departments, disposals } from '@/db/schema';
 import { eq, and, desc, sql } from 'drizzle-orm';
-import { verifyAuth, getScopeWhere, unauthorizedResponse, forbiddenResponse } from '@/lib/auth-helper';
+import {
+  verifyAuth,
+  getScopeWhere,
+  parseStartOfDay,
+  parseEndOfDay,
+  unauthorizedResponse,
+  forbiddenResponse,
+} from '@/lib/auth-helper';
 
 export async function GET(req: NextRequest) {
   try {
-    const caller = verifyAuth(req);
+    const caller = await verifyAuth(req);
     if (!caller) return unauthorizedResponse();
     if (caller.role !== 'Super Admin' && caller.role !== 'Auditor' && caller.role !== 'Asset Officer') {
       return forbiddenResponse('Access denied');
@@ -17,8 +24,8 @@ export async function GET(req: NextRequest) {
     const regionId = searchParams.get('regionId');
     const stationId = searchParams.get('stationId');
     const categoryId = searchParams.get('categoryId');
-    const startDate = searchParams.get('startDate');
-    const endDate = searchParams.get('endDate');
+    const startDate = parseStartOfDay(searchParams.get('startDate'));
+    const endDate = parseEndOfDay(searchParams.get('endDate'));
 
     const conditions = [eq(assets.status, 'Auctioned')];
     if (scope.regionId) conditions.push(eq(assets.regionId, scope.regionId));

@@ -12,6 +12,7 @@ import {
   User,
   Settings,
   History,
+  Navigation,
   X,
   LogOut,
   LayoutGrid,
@@ -26,16 +27,25 @@ interface SidebarProps {
 export default function Sidebar({ isOpen = false, onClose }: SidebarProps) {
   const pathname = usePathname();
   const router = useRouter();
-  const { systemSettings } = useFleet();
-  const [portalUrl, setPortalUrl] = useState('http://localhost:3000');
+  const { currentUser, systemSettings } = useFleet();
+  const [portalUrl, setPortalUrl] = useState(
+    process.env.NEXT_PUBLIC_PORTAL_URL || 'http://localhost:3000'
+  );
 
   useEffect(() => {
-    if (typeof window !== 'undefined' && window.location.hostname) {
-      setPortalUrl(`http://${window.location.hostname}:3000`);
+    if (process.env.NEXT_PUBLIC_PORTAL_URL) {
+      setPortalUrl(process.env.NEXT_PUBLIC_PORTAL_URL);
+    } else if (typeof window !== 'undefined' && window.location.hostname) {
+      setPortalUrl(`${window.location.protocol}//${window.location.hostname}:3000`);
     }
   }, []);
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
+    try {
+      await fetch('/api/auth/logout', { method: 'POST', credentials: 'include' });
+    } catch {
+      // proceed with client cleanup regardless
+    }
     localStorage.removeItem('fleet_token');
     localStorage.removeItem('fleet_user');
     router.replace('/login');
@@ -45,6 +55,7 @@ export default function Sidebar({ isOpen = false, onClose }: SidebarProps) {
     { href: '/', label: 'Dashboard', icon: LayoutDashboard },
     { href: '/vehicles', label: 'Fleet Registry', icon: Car },
     { href: '/drivers', label: 'Driver Management', icon: User },
+    { href: '/trips', label: 'Trip Dispatch', icon: Navigation },
     { href: '/maintenance', label: 'Maintenance & Parts', icon: Wrench },
     { href: '/fuel', label: 'Fuel Tracking', icon: Fuel },
     { href: '/reports', label: 'Performance Reports', icon: FileText },
@@ -52,9 +63,14 @@ export default function Sidebar({ isOpen = false, onClose }: SidebarProps) {
     { href: '/settings', label: 'Admin Settings', icon: Settings },
   ];
 
+  const displayName = currentUser?.name || systemSettings.adminName || 'Fleet User';
+  const displaySub = currentUser?.role
+    ? `${currentUser.role} • ${systemSettings.adminBranch}`
+    : systemSettings.adminBranch;
+
   return (
     <aside className={`sidebar ${isOpen ? 'open' : ''} no-print`}>
-      <div style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: '20px', overflowY: 'auto' }}>
         {/* Brand Logo Header */}
         <div className="brand-header" style={{ position: 'relative' }}>
           <div className="brand-icon">
@@ -70,6 +86,7 @@ export default function Sidebar({ isOpen = false, onClose }: SidebarProps) {
           </div>
           {onClose && (
             <button
+              type="button"
               className="mobile-close-btn"
               onClick={onClose}
               style={{
@@ -120,9 +137,21 @@ export default function Sidebar({ isOpen = false, onClose }: SidebarProps) {
           <div className="user-avatar">
             <User style={{ height: '17px', width: '17px' }} />
           </div>
-          <div className="user-info">
-            <p>{systemSettings.adminName}</p>
-            <span>{systemSettings.adminBranch}</span>
+          <div className="user-info" style={{ minWidth: 0 }}>
+            <p style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+              {displayName}
+            </p>
+            <span
+              style={{
+                display: 'block',
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
+                whiteSpace: 'nowrap',
+              }}
+              title={displaySub}
+            >
+              {displaySub}
+            </span>
           </div>
         </div>
 

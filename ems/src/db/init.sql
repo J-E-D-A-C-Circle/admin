@@ -155,7 +155,7 @@ CREATE TABLE IF NOT EXISTS `ems_dispatches` (
   `institution` varchar(200) NOT NULL,
   `destination` varchar(150) NOT NULL,
   `ems_tracking_number` varchar(50) NOT NULL,
-  `purpose` enum('Letter to HQ','Letter to Police','Client Letter','Court','Procurement','Other') NOT NULL,
+  `purpose` varchar(100) NOT NULL,
   `reference_no` varchar(100) NOT NULL,
   `cost` decimal(10,2) NOT NULL,
   `receipt_file` varchar(255) DEFAULT NULL,
@@ -219,11 +219,11 @@ CREATE TABLE IF NOT EXISTS `ems_notifications` (
   `message` text NOT NULL,
   `dispatch_id` int DEFAULT NULL,
   `return_id` int DEFAULT NULL,
-  `dedupeKey` varchar(120) DEFAULT NULL,
+  `dedupe_key` varchar(120) DEFAULT NULL,
   `is_read` tinyint(1) NOT NULL DEFAULT 0,
   `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`),
-  UNIQUE KEY `uq_ems_notif_dedupe` (`user_id`, `dedupeKey`),
+  UNIQUE KEY `uq_ems_notif_dedupe` (`user_id`, `dedupe_key`),
   KEY `idx_ems_notif_user_read` (`user_id`, `is_read`),
   FOREIGN KEY (`user_id`) REFERENCES `dms_users` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
@@ -238,6 +238,39 @@ CREATE TABLE IF NOT EXISTS `dms_audit_logs` (
   `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 9. EMS PURPOSES (CMS-managed document classifications)
+CREATE TABLE IF NOT EXISTS `ems_purposes` (
+  `id` int NOT NULL AUTO_INCREMENT,
+  `name` varchar(100) NOT NULL UNIQUE,
+  `description` varchar(255) DEFAULT NULL,
+  `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `updated_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+INSERT IGNORE INTO `ems_purposes` (`name`, `description`) VALUES
+('Letter to HQ', 'Official correspondence dispatched to DVLA Headquarters'),
+('Letter to Police', 'Regulatory and law-enforcement notifications to Ghana Police Service'),
+('Client Letter', 'Direct customer notices, licensing feedback, and formal replies'),
+('Court', 'Legal filings, court summons responses, and judicial correspondence'),
+('Procurement', 'Tender documents, vendor contracts, and procurement notices'),
+('Other', 'General administrative or miscellaneous official mail');
+
+-- 10. EMS SETTINGS
+CREATE TABLE IF NOT EXISTS `ems_settings` (
+  `setting_key` varchar(80) NOT NULL,
+  `setting_value` varchar(500) NOT NULL,
+  `updated_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (`setting_key`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+INSERT IGNORE INTO `ems_settings` (`setting_key`, `setting_value`) VALUES
+('monthly_imprest_advance', '500.00'),
+('return_cutoff_day', '5'),
+('inactivity_alert_days', '7'),
+('organization_name', 'Driver and Vehicle Licensing Authority (DVLA)'),
+('sub_vote_label', 'Official Postal Logistics & Expedited Mail Service');
 
 -- SAMPLE SEED DISPATCHES
 INSERT INTO `ems_dispatches` (`reference_id`, `dispatch_date`, `region_id`, `station_id`, `recipient_name`, `institution`, `destination`, `ems_tracking_number`, `purpose`, `reference_no`, `cost`, `status`, `created_by_user_id`, `verified_by_user_id`, `verified_at`)

@@ -3,7 +3,7 @@
 import React, { useState } from 'react';
 import { api } from '@/lib/api';
 import { LogoSpinner } from '@/components/ui/logo-spinner';
-import { formatDate } from '@/lib/utils';
+import { formatDate, sanitizeCsvCell } from '@/lib/utils';
 import {
   FileBarChart2,
   FileText,
@@ -25,6 +25,8 @@ import {
   Gavel,
   DollarSign,
   Clock,
+  ShieldAlert,
+  CalendarClock,
 } from 'lucide-react';
 import {
   ResponsiveContainer,
@@ -45,6 +47,7 @@ const STATUS_COLORS: Record<string, string> = {
   Active: '#10b981',
   'Under Maintenance': '#f59e0b',
   Damaged: '#f97316',
+  Missing: '#eab308',
   Obsolete: '#64748b',
   Auctioned: '#8b5cf6',
 };
@@ -138,7 +141,24 @@ const reportTypes: ReportType[] = [
     icon: <Briefcase className="w-6 h-6" />,
     color: 'text-purple-400',
   },
+  {
+    key: 'compliance',
+    label: 'Compliance & Replacement Forecast',
+    description: 'Expiring warranty, insurance, roadworthy & calibration dates plus CapEx replacement budget.',
+    icon: <CalendarClock className="w-6 h-6" />,
+    color: 'text-teal-400',
+  },
 ];
+
+const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/;
+
+function formatCellValue(val: unknown): string {
+  if (val === null || val === undefined || val === '') return '—';
+  if (typeof val === 'string' && ISO_DATE_RE.test(val)) {
+    return formatDate(val);
+  }
+  return String(val);
+}
 
 export default function ReportsPage() {
   const [selectedReport, setSelectedReport] = useState<string | null>(null);
@@ -220,14 +240,46 @@ export default function ReportsPage() {
     }
   };
 
+  const getExportRows = (): Record<string, unknown>[] => {
+    if (!result) return [];
+    if (selectedReport === 'executive') {
+      const rows: Record<string, unknown>[] = [
+        { section: 'KPI Summary', metric: 'Total Assets', value: result.totalAssets ?? 0 },
+        { section: 'KPI Summary', metric: 'Active Pool (Excl. Obsolete/Auctioned)', value: result.activePoolAssets ?? 0 },
+        { section: 'KPI Summary', metric: 'Verified Active Assets', value: result.verifiedAssets ?? 0 },
+        { section: 'KPI Summary', metric: 'Verification Rate (%)', value: `${result.verificationPercentage ?? 0}%` },
+        { section: 'KPI Summary', metric: 'Under Maintenance', value: result.underMaintenanceAssets ?? 0 },
+        { section: 'KPI Summary', metric: 'Damaged Assets', value: result.damagedAssets ?? 0 },
+        { section: 'KPI Summary', metric: 'Obsolete Assets', value: result.obsoleteAssets ?? 0 },
+        { section: 'KPI Summary', metric: 'Auctioned Assets', value: result.auctionedAssets ?? 0 },
+      ];
+      for (const s of result.assetsByStatus || []) {
+        rows.push({ section: 'By Status', metric: s.name, value: s.value });
+      }
+      for (const r of result.assetsByRegion || []) {
+        rows.push({ section: 'By Region', metric: r.name, value: r.value });
+      }
+      for (const c of result.assetsByCategory || []) {
+        rows.push({ section: 'By Category', metric: c.name, value: c.value });
+      }
+      for (const st of result.topStationsAssets || []) {
+        rows.push({ section: 'Top Stations', metric: st.stationName, value: st.count });
+      }
+      return rows;
+    }
+    return Array.isArray(result.data) ? result.data : [];
+  };
+
   const handleExportCSV = () => {
-    if (!result || !Array.isArray(result.data)) return;
-    const headers = Object.keys(result.data[0] || {}).join(',');
-    const rows = result.data.map((row: any) =>
-      Object.values(row).map((v) => `"${v !== null && v !== undefined ? String(v).replace(/"/g, '""') : ''}"`).join(',')
+    const exportRows = getExportRows();
+    if (exportRows.length === 0) return;
+    const keys = Object.keys(exportRows[0]);
+    const headers = keys.map((k) => sanitizeCsvCell(k)).join(',');
+    const rows = exportRows.map((row) =>
+      keys.map((k) => sanitizeCsvCell(formatCellValue(row[k]))).join(',')
     );
     const csv = [headers, ...rows].join('\n');
-    const blob = new Blob([csv], { type: 'text/csv' });
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
@@ -237,17 +289,26 @@ export default function ReportsPage() {
   };
 
   const handleExportExcel = () => {
-    if (!result || !Array.isArray(result.data)) return;
-    const ws = XLSX.utils.json_to_sheet(result.data);
+    const exportRows = getExportRows();
+    if (exportRows.length === 0) return;
+    const formatted = exportRows.map((row) => {
+      const out: Record<string, string> = {};
+      for (const [k, v] of Object.entries(row)) {
+        out[k] = formatCellValue(v);
+      }
+      return out;
+    });
+    const ws = XLSX.utils.json_to_sheet(formatted);
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, 'Report Data');
     XLSX.writeFile(wb, `${selectedReport}-report-${new Date().toISOString().split('T')[0]}.xlsx`);
   };
 
   const handleExportPDF = () => {
-    if (!result || !Array.isArray(result.data)) return;
+    const exportRows = getExportRows();
+    if (exportRows.length === 0) return;
     const doc = new jsPDF({ orientation: 'landscape' });
-    
+
     // Header
     doc.setFillColor(15, 23, 42); // slate-900 bg
     doc.rect(0, 0, 297, 40, 'F');
@@ -256,7 +317,7 @@ export default function ReportsPage() {
     doc.setFontSize(20);
     doc.setFont('helvetica', 'bold');
     doc.text('DVLA ASSET MANAGEMENT SYSTEM', 14, 18);
-    
+
     doc.setTextColor(251, 191, 36); // amber-400 accent
     doc.setFontSize(12);
     doc.text((reportTypes.find((r) => r.key === selectedReport)?.label || 'Report').toUpperCase(), 14, 27);
@@ -265,19 +326,19 @@ export default function ReportsPage() {
     doc.setFontSize(8);
     doc.text(`Generated: ${new Date().toLocaleString()}`, 14, 34);
 
-    const headers = Object.keys(result.data[0] || {});
-    const body = result.data.map((row: any) =>
-      headers.map((h) => String(row[h] !== null && row[h] !== undefined ? row[h] : ''))
+    const headers = Object.keys(exportRows[0] || {});
+    const body = exportRows.map((row) =>
+      headers.map((h) => formatCellValue(row[h]))
     );
 
     autoTable(doc, {
-      head: [headers.map(h => h.replace(/([A-Z])/g, ' $1').toUpperCase())],
-      body: body,
+      head: [headers.map((h) => h.replace(/([A-Z])/g, ' $1').toUpperCase())],
+      body,
       startY: 45,
       theme: 'grid',
       styles: { fontSize: 8, cellPadding: 2.5 },
-      headStyles: { fillColor: [0, 150, 108], textColor: [255, 255, 255], fontStyle: 'bold' }, // Emerald theme
-      alternateRowStyles: { fillColor: [248, 250, 252] }
+      headStyles: { fillColor: [0, 150, 108], textColor: [255, 255, 255], fontStyle: 'bold' },
+      alternateRowStyles: { fillColor: [248, 250, 252] },
     });
 
     doc.save(`${selectedReport}-report-${new Date().toISOString().split('T')[0]}.pdf`);
@@ -381,7 +442,7 @@ export default function ReportsPage() {
               {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <FileBarChart2 className="w-4 h-4" />}
               <span>{loading ? 'Generating...' : 'Generate Report'}</span>
             </button>
-            {result && Array.isArray(result.data) && result.data.length > 0 && (
+            {result && getExportRows().length > 0 && (
               <div className="flex items-center space-x-2">
                 <button
                   onClick={handleExportCSV}
@@ -556,11 +617,325 @@ export default function ReportsPage() {
             </div>
           )}
 
-          {/* Charts for non-inventory array reports (movement, missing, damaged, verification) */}
-          {selectedReport !== 'inventory' && Array.isArray(result.data) && result.data.length > 0 && (() => {
+          {/* Executive Summary Dashboard View */}
+          {selectedReport === 'executive' && (
+            <div className="space-y-5">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                <div className="bg-slate-900 border border-slate-800 rounded-xl p-4">
+                  <div className="flex items-center justify-between text-xs font-semibold text-slate-400 uppercase tracking-wider">
+                    <span>Total Registered</span>
+                    <BarChart3 className="w-4 h-4 text-emerald-400" />
+                  </div>
+                  <p className="mt-2 text-2xl font-bold text-white">{Number(result.totalAssets || 0).toLocaleString()}</p>
+                  <p className="mt-1 text-xs text-slate-400">
+                    Active pool: <span className="text-slate-200 font-medium">{Number(result.activePoolAssets || 0).toLocaleString()}</span>
+                  </p>
+                </div>
+
+                <div className="bg-slate-900 border border-slate-800 rounded-xl p-4">
+                  <div className="flex items-center justify-between text-xs font-semibold text-slate-400 uppercase tracking-wider">
+                    <span>Verification Coverage</span>
+                    <CheckCircle2 className="w-4 h-4 text-emerald-400" />
+                  </div>
+                  <p className="mt-2 text-2xl font-bold text-emerald-400">{result.verificationPercentage ?? 0}%</p>
+                  <p className="mt-1 text-xs text-slate-400">
+                    {Number(result.verifiedAssets || 0).toLocaleString()} verified of {Number(result.activePoolAssets || 0).toLocaleString()} active
+                  </p>
+                </div>
+
+                <div className="bg-slate-900 border border-slate-800 rounded-xl p-4">
+                  <div className="flex items-center justify-between text-xs font-semibold text-slate-400 uppercase tracking-wider">
+                    <span>Requires Attention</span>
+                    <Wrench className="w-4 h-4 text-amber-400" />
+                  </div>
+                  <p className="mt-2 text-2xl font-bold text-amber-400">
+                    {Number((result.underMaintenanceAssets || 0) + (result.damagedAssets || 0)).toLocaleString()}
+                  </p>
+                  <p className="mt-1 text-xs text-slate-400">
+                    {result.underMaintenanceAssets || 0} maintenance • {result.damagedAssets || 0} damaged
+                  </p>
+                </div>
+
+                <div className="bg-slate-900 border border-slate-800 rounded-xl p-4">
+                  <div className="flex items-center justify-between text-xs font-semibold text-slate-400 uppercase tracking-wider">
+                    <span>Retired / Disposed</span>
+                    <Archive className="w-4 h-4 text-purple-400" />
+                  </div>
+                  <p className="mt-2 text-2xl font-bold text-white">
+                    {Number((result.obsoleteAssets || 0) + (result.auctionedAssets || 0)).toLocaleString()}
+                  </p>
+                  <p className="mt-1 text-xs text-slate-400">
+                    {result.obsoleteAssets || 0} obsolete • {result.auctionedAssets || 0} auctioned
+                  </p>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+                <div className="bg-slate-900 border border-slate-800 rounded-xl p-4">
+                  <h3 className="text-sm font-semibold text-white">Assets by Status</h3>
+                  <p className="text-xs text-slate-400 mb-3">Current lifecycle distribution</p>
+                  <div className="h-64">
+                    <ResponsiveContainer width="100%" height="100%">
+                      <PieChart>
+                        <Pie
+                          data={result.assetsByStatus || []}
+                          dataKey="value"
+                          nameKey="name"
+                          cx="50%"
+                          cy="45%"
+                          innerRadius={45}
+                          outerRadius={75}
+                          paddingAngle={3}
+                        >
+                          {(result.assetsByStatus || []).map((entry: any, idx: number) => (
+                            <Cell
+                              key={entry.name}
+                              fill={STATUS_COLORS[entry.name] || CHART_COLORS[idx % CHART_COLORS.length]}
+                            />
+                          ))}
+                        </Pie>
+                        <Tooltip contentStyle={{ backgroundColor: '#0f172a', borderColor: '#334155', borderRadius: 8, color: '#f8fafc' }} />
+                        <Legend wrapperStyle={{ fontSize: 11 }} />
+                      </PieChart>
+                    </ResponsiveContainer>
+                  </div>
+                </div>
+
+                <div className="bg-slate-900 border border-slate-800 rounded-xl p-4">
+                  <h3 className="text-sm font-semibold text-white">Assets by Region</h3>
+                  <p className="text-xs text-slate-400 mb-3">Regional inventory distribution</p>
+                  <div className="h-64">
+                    <ResponsiveContainer width="100%" height="100%">
+                      <BarChart data={(result.assetsByRegion || []).slice(0, 8)} margin={{ top: 8, right: 12, left: -16, bottom: 20 }}>
+                        <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
+                        <XAxis dataKey="name" tick={{ fill: '#94a3b8', fontSize: 11 }} angle={-20} textAnchor="end" interval={0} height={50} />
+                        <YAxis tick={{ fill: '#94a3b8', fontSize: 11 }} allowDecimals={false} />
+                        <Tooltip contentStyle={{ backgroundColor: '#0f172a', borderColor: '#334155', borderRadius: 8, color: '#f8fafc' }} />
+                        <Bar dataKey="value" name="Assets" fill="#10b981" radius={[4, 4, 0, 0]} />
+                      </BarChart>
+                    </ResponsiveContainer>
+                  </div>
+                </div>
+
+                <div className="bg-slate-900 border border-slate-800 rounded-xl p-4">
+                  <h3 className="text-sm font-semibold text-white">Top Stations</h3>
+                  <p className="text-xs text-slate-400 mb-3">Stations by total registered assets</p>
+                  <div className="space-y-2 max-h-64 overflow-y-auto pr-1">
+                    {(result.topStationsAssets || []).length === 0 ? (
+                      <p className="text-xs text-slate-500 py-8 text-center">No station data for selected scope.</p>
+                    ) : (
+                      (result.topStationsAssets || []).map((st: any, i: number) => (
+                        <div key={st.stationName || i} className="flex items-center justify-between px-3 py-2 bg-slate-950/60 border border-slate-800/80 rounded-lg text-xs">
+                          <span className="text-slate-200 font-medium truncate pr-2">{st.stationName}</span>
+                          <span className="font-mono font-bold text-amber-400">{st.count}</span>
+                        </div>
+                      ))
+                    )}
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Compliance & Replacement Forecast View */}
+          {selectedReport === 'compliance' && (
+            <div className="space-y-6">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                <div className="bg-slate-900 border border-slate-800 rounded-xl p-4">
+                  <div className="flex items-center justify-between text-xs font-semibold text-slate-400 uppercase tracking-wider">
+                    <span>Expired Compliance</span>
+                    <ShieldAlert className="w-4 h-4 text-red-400" />
+                  </div>
+                  <p className="mt-2 text-2xl font-bold text-red-400">{result.summary?.expiredCompliance ?? 0}</p>
+                  <p className="mt-1 text-xs text-slate-400">Requires immediate renewal</p>
+                </div>
+
+                <div className="bg-slate-900 border border-slate-800 rounded-xl p-4">
+                  <div className="flex items-center justify-between text-xs font-semibold text-slate-400 uppercase tracking-wider">
+                    <span>Expiring ≤ 30 Days</span>
+                    <CalendarClock className="w-4 h-4 text-amber-400" />
+                  </div>
+                  <p className="mt-2 text-2xl font-bold text-amber-400">{result.summary?.expiringWithin30Days ?? 0}</p>
+                  <p className="mt-1 text-xs text-slate-400">
+                    {result.summary?.trackedComplianceRecords ?? 0} total tracked schedules
+                  </p>
+                </div>
+
+                <div className="bg-slate-900 border border-slate-800 rounded-xl p-4">
+                  <div className="flex items-center justify-between text-xs font-semibold text-slate-400 uppercase tracking-wider">
+                    <span>Due for Replacement</span>
+                    <Clock className="w-4 h-4 text-sky-400" />
+                  </div>
+                  <p className="mt-2 text-2xl font-bold text-white">{result.summary?.assetsDueForReplacement ?? 0}</p>
+                  <p className="mt-1 text-xs text-slate-400">≥ 80% depreciated or 5+ yrs old</p>
+                </div>
+
+                <div className="bg-slate-900 border border-slate-800 rounded-xl p-4">
+                  <div className="flex items-center justify-between text-xs font-semibold text-slate-400 uppercase tracking-wider">
+                    <span>Estimated CapEx</span>
+                    <DollarSign className="w-4 h-4 text-emerald-400" />
+                  </div>
+                  <p className="mt-2 text-xl font-bold text-emerald-400">
+                    {result.summary?.estimatedReplacementCapex || 'GHS 0.00'}
+                  </p>
+                  <p className="mt-1 text-xs text-slate-400">110% inflation-adjusted budget</p>
+                </div>
+              </div>
+
+              {/* Compliance Expiry Table */}
+              <div className="bg-slate-900 border border-slate-800 rounded-xl overflow-hidden">
+                <div className="p-4 border-b border-slate-800 flex items-center justify-between">
+                  <div className="flex items-center space-x-2 text-sm font-semibold text-white">
+                    <ShieldAlert className="w-4 h-4 text-teal-400" />
+                    <span>Compliance Expiry Schedule (Warranty, Insurance, Roadworthy &amp; Calibration)</span>
+                  </div>
+                  <span className="text-xs text-slate-400">{(result.complianceItems || []).length} record(s)</span>
+                </div>
+                {(result.complianceItems || []).length === 0 ? (
+                  <div className="p-8 text-center text-sm text-slate-500">
+                    No compliance expiry dates recorded for assets in the selected scope.
+                  </div>
+                ) : (
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-xs">
+                      <thead>
+                        <tr className="border-b border-slate-800 text-left text-slate-400 uppercase tracking-wider">
+                          <th className="px-3 py-2.5">Asset ID</th>
+                          <th className="px-3 py-2.5">Asset Name</th>
+                          <th className="px-3 py-2.5">Station</th>
+                          <th className="px-3 py-2.5">Compliance Type</th>
+                          <th className="px-3 py-2.5">Expiry Date</th>
+                          <th className="px-3 py-2.5">Status</th>
+                          <th className="px-3 py-2.5 text-center">Actions</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {(result.complianceItems || []).map((c: any, idx: number) => (
+                          <tr key={`${c.assetId}-${c.complianceType}-${idx}`} className="border-t border-slate-800/60">
+                            <td className="px-3 py-2.5 font-mono text-amber-400 whitespace-nowrap">{c.assetId}</td>
+                            <td className="px-3 py-2.5 text-slate-200 font-medium whitespace-nowrap">{c.assetName}</td>
+                            <td className="px-3 py-2.5 text-slate-300 whitespace-nowrap">{c.stationName}</td>
+                            <td className="px-3 py-2.5 text-slate-200 whitespace-nowrap">{c.complianceType}</td>
+                            <td className="px-3 py-2.5 text-slate-300 whitespace-nowrap">{formatDate(c.expiryDate)}</td>
+                            <td className="px-3 py-2.5 whitespace-nowrap">
+                              <span
+                                className={`px-2 py-0.5 rounded-full text-[11px] font-semibold border ${
+                                  c.urgency === 'Expired'
+                                    ? 'bg-red-500/15 text-red-400 border-red-500/30'
+                                    : c.urgency === 'Expiring Soon'
+                                      ? 'bg-amber-500/15 text-amber-400 border-amber-500/30'
+                                      : c.urgency === 'Upcoming'
+                                        ? 'bg-sky-500/15 text-sky-400 border-sky-500/30'
+                                        : 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30'
+                                }`}
+                              >
+                                {c.urgency} ({c.daysRemaining < 0 ? `${Math.abs(c.daysRemaining)}d overdue` : `${c.daysRemaining}d`})
+                              </span>
+                            </td>
+                            <td className="px-3 py-2.5 text-center">
+                              <button
+                                onClick={() => openDrawer(c.assetId)}
+                                title="View Asset Details"
+                                className="p-1 text-slate-400 hover:text-white rounded hover:bg-slate-800 transition-colors"
+                              >
+                                <Eye className="w-4 h-4" />
+                              </button>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+
+              {/* Replacement Forecast Table */}
+              <div className="bg-slate-900 border border-slate-800 rounded-xl overflow-hidden">
+                <div className="p-4 border-b border-slate-800 flex items-center justify-between">
+                  <div className="flex items-center space-x-2 text-sm font-semibold text-white">
+                    <TrendingUp className="w-4 h-4 text-amber-400" />
+                    <span>CapEx Replacement Forecast (≥ 80% Depreciated or 5+ Years in Service)</span>
+                  </div>
+                  <span className="text-xs text-slate-400">{(result.replacementForecast || []).length} asset(s)</span>
+                </div>
+                {(result.replacementForecast || []).length === 0 ? (
+                  <div className="p-8 text-center text-sm text-slate-500">
+                    No active assets currently meet the replacement forecast threshold.
+                  </div>
+                ) : (
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-xs">
+                      <thead>
+                        <tr className="border-b border-slate-800 text-left text-slate-400 uppercase tracking-wider">
+                          <th className="px-3 py-2.5">Asset ID</th>
+                          <th className="px-3 py-2.5">Asset Name</th>
+                          <th className="px-3 py-2.5">Station</th>
+                          <th className="px-3 py-2.5">Age (Yrs)</th>
+                          <th className="px-3 py-2.5">Depreciated</th>
+                          <th className="px-3 py-2.5">NBV (GHS)</th>
+                          <th className="px-3 py-2.5">Maint. Spend</th>
+                          <th className="px-3 py-2.5">Est. CapEx</th>
+                          <th className="px-3 py-2.5">Trigger</th>
+                          <th className="px-3 py-2.5 text-center">Actions</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {(result.replacementForecast || []).map((r: any) => (
+                          <tr key={r.assetId} className="border-t border-slate-800/60">
+                            <td className="px-3 py-2.5 font-mono text-amber-400 whitespace-nowrap">{r.assetId}</td>
+                            <td className="px-3 py-2.5 text-slate-200 font-medium whitespace-nowrap">{r.assetName}</td>
+                            <td className="px-3 py-2.5 text-slate-300 whitespace-nowrap">{r.stationName}</td>
+                            <td className="px-3 py-2.5 text-slate-300 whitespace-nowrap">{r.ageYears}</td>
+                            <td className="px-3 py-2.5 text-slate-200 whitespace-nowrap">{r.depreciatedPercent}%</td>
+                            <td className="px-3 py-2.5 text-slate-300 whitespace-nowrap">
+                              {Number(r.netBookValue || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                            </td>
+                            <td className="px-3 py-2.5 text-slate-300 whitespace-nowrap">
+                              GHS {Number(r.cumulativeMaintenance || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                            </td>
+                            <td className="px-3 py-2.5 font-semibold text-emerald-400 whitespace-nowrap">
+                              {r.estimatedCapexGhs > 0
+                                ? `GHS ${Number(r.estimatedCapexGhs).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+                                : 'Unvalued'}
+                            </td>
+                            <td className="px-3 py-2.5 text-slate-400 whitespace-nowrap">{r.triggerReason}</td>
+                            <td className="px-3 py-2.5 text-center">
+                              <button
+                                onClick={() => openDrawer(r.assetId)}
+                                title="View Asset Details"
+                                className="p-1 text-slate-400 hover:text-white rounded hover:bg-slate-800 transition-colors"
+                              >
+                                <Eye className="w-4 h-4" />
+                              </button>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* Charts for non-inventory array reports (movement, damaged, obsolete, verification, etc.) */}
+          {selectedReport !== 'inventory' &&
+            selectedReport !== 'executive' &&
+            selectedReport !== 'compliance' &&
+            Array.isArray(result.data) &&
+            result.data.length > 0 && (() => {
             const counts = new Map<string, number>();
             for (const row of result.data) {
-              const key = row.stationName || row.toStation || row.categoryName || row.status || 'Other';
+              const key =
+                row.stationName ||
+                row.toLocation ||
+                row.toStation ||
+                row.location ||
+                row.categoryName ||
+                row.category ||
+                row.disposalMethod ||
+                row.status ||
+                'Other';
               counts.set(key, (counts.get(key) || 0) + 1);
             }
             const chartRows = Array.from(counts.entries())
@@ -590,6 +965,7 @@ export default function ReportsPage() {
             );
           })()}
 
+          {selectedReport !== 'executive' && selectedReport !== 'compliance' && (
           <div className="bg-slate-900 border border-slate-800 rounded-xl overflow-hidden">
           <div className="p-4 border-b border-slate-800 flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center space-x-2 text-sm font-semibold text-white">
@@ -633,7 +1009,7 @@ export default function ReportsPage() {
                       <tr key={i} className="border-t border-slate-800/60">
                         {Object.values(row).map((val, j) => (
                           <td key={j} className="px-3 py-2.5 text-slate-300 whitespace-nowrap">
-                            {String(val ?? '—')}
+                            {formatCellValue(val)}
                           </td>
                         ))}
                         {hasAssetId && (
@@ -659,6 +1035,7 @@ export default function ReportsPage() {
             );
           })()}
           </div>
+          )}
         </div>
       )}
 

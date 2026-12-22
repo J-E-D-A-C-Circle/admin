@@ -1,40 +1,58 @@
 'use client';
 
-import React, { useMemo, useEffect } from 'react';
+import React, { useMemo, useEffect, useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
-import { Calendar, AlertTriangle, Sun, Moon, Menu } from 'lucide-react';
+import { Calendar, AlertTriangle, Sun, Moon, Menu, Search } from 'lucide-react';
 import { FleetProvider, useFleet } from '../context/FleetContext';
 import Sidebar from './Sidebar';
+import GlobalSearchModal from './GlobalSearchModal';
 import { ToastProvider } from './ui/toast';
 import { LogoSpinner } from './ui/logo-spinner';
+import { daysFromToday, formatDisplayDate, todayISO } from '@/lib/dates';
+import type { AuthUser } from '@/types/fleet';
 
-function Header({ onToggleSidebar }: { onToggleSidebar: () => void }) {
+function Header({
+  onToggleSidebar,
+  onOpenSearch,
+}: {
+  onToggleSidebar: () => void;
+  onOpenSearch: () => void;
+}) {
   const pathname = usePathname();
-  const { vehicles, maintenanceLogs, theme, toggleTheme } = useFleet();
-  
-  const getDaysDifference = (dateStr: string) => {
-    const target = new Date(dateStr);
-    const current = new Date('2026-06-12');
-    const diffTime = target.getTime() - current.getTime();
-    const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
-    return diffDays;
-  };
+  const router = useRouter();
+  const { vehicles, drivers, maintenanceLogs, theme, toggleTheme } = useFleet();
+  const [todayLabel, setTodayLabel] = useState('');
 
-  // Compute critical alerts globally for header badge
+  useEffect(() => {
+    setTodayLabel(formatDisplayDate(todayISO()));
+  }, []);
+
+  // Compute critical alerts globally — aligned with Dashboard Critical Expiries
   const criticalCount = useMemo(() => {
     let count = 0;
-    // Expired road worthy
-    vehicles.forEach(v => {
-      if (getDaysDifference(v.roadWorthyExpiry) < 0) count++;
+    vehicles.forEach((v) => {
+      if (daysFromToday(v.roadWorthyExpiry) < 0) count++;
+      if (daysFromToday(v.insuranceExpiryDate) < 0) count++;
     });
-    // Overdue maintenance
-    maintenanceLogs.forEach(log => {
-      if (log.status === 'Pending' && getDaysDifference(log.serviceDate) < 0) count++;
+    drivers.forEach((d) => {
+      if (d.licenseExpiry && daysFromToday(d.licenseExpiry) < 0) count++;
+      if (d.medicalCertExpiry && daysFromToday(d.medicalCertExpiry) < 0) count++;
+    });
+    maintenanceLogs.forEach((log) => {
+      if (log.status !== 'Completed' && daysFromToday(log.serviceDate) < 0) count++;
     });
     return count;
-  }, [vehicles, maintenanceLogs]);
+  }, [vehicles, drivers, maintenanceLogs]);
 
-  // Dynamic routing titles
+  const handleJumpToAlerts = () => {
+    if (pathname === '/') {
+      const el = document.getElementById('alerts-center');
+      el?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    } else {
+      router.push('/#alerts-center');
+    }
+  };
+
   const getPageTitle = () => {
     switch (pathname) {
       case '/':
@@ -43,17 +61,18 @@ function Header({ onToggleSidebar }: { onToggleSidebar: () => void }) {
         return { title: 'Fleet Registry', subtitle: 'Search, Filter, and Register Units' };
       case '/drivers':
         return { title: 'Driver Management', subtitle: 'Register, Edit, and Monitor Operators' };
-
+      case '/trips':
+        return { title: 'Trip Dispatch Logbook', subtitle: 'Official DVLA Trips, Authorizations & Mileage' };
       case '/maintenance':
         return { title: 'Maintenance & Parts', subtitle: 'Schedule Operations & Parts Tallies' };
       case '/fuel':
-        return { title: 'Fuel Tracking', subtitle: 'Consumption Metrics & Efficiency Graphs' };
+        return { title: 'Fuel Tracking', subtitle: 'Consumption Metrics, Reconciliation & Anomaly Alerts' };
       case '/reports':
-        return { title: 'Performance Reports', subtitle: 'Custom Monthly Report Certificates' };
+        return { title: 'Performance Reports', subtitle: 'Unit Certificates & Fleet-Wide TCO Analytics' };
       case '/logs':
-        return { title: 'System Activity Logs', subtitle: 'Collapsible Unit History, Fuel Dispatches, and Repairs' };
+        return { title: 'System Activity Logs', subtitle: 'Unit History, Dispatches, Fuel & Audit Trail' };
       case '/settings':
-        return { title: 'Admin Settings', subtitle: 'Configure Depot Stations & Warning Limits' };
+        return { title: 'Admin Settings', subtitle: 'Thresholds, Depots, CMS & User Administration' };
       default:
         return { title: 'Fleet Monitor', subtitle: 'DVLA Accra Central System' };
     }
@@ -64,7 +83,8 @@ function Header({ onToggleSidebar }: { onToggleSidebar: () => void }) {
   return (
     <header className="top-header no-print">
       <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-        <button 
+        <button
+          type="button"
           onClick={onToggleSidebar}
           className="mobile-menu-btn"
           style={{
@@ -75,8 +95,9 @@ function Header({ onToggleSidebar }: { onToggleSidebar: () => void }) {
             padding: 0,
             display: 'none',
             alignItems: 'center',
-            justifyContent: 'center'
+            justifyContent: 'center',
           }}
+          aria-label="Toggle navigation menu"
         >
           <Menu style={{ height: '24px', width: '24px' }} />
         </button>
@@ -85,37 +106,66 @@ function Header({ onToggleSidebar }: { onToggleSidebar: () => void }) {
           <p>{subtitle}</p>
         </div>
       </div>
+
       <div className="header-actions">
-        {/* Theme Toggler Button */}
-        <button 
-          onClick={toggleTheme} 
-          className="btn btn-secondary" 
-          style={{ padding: '7px 13px', borderRadius: '999px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px', cursor: 'pointer' }}
+        <button
+          type="button"
+          onClick={onOpenSearch}
+          className="header-search-btn"
+          title="Quick Search (Ctrl+K)"
+        >
+          <Search style={{ height: '14px', width: '14px', color: 'var(--primary-gold)' }} />
+          <span>Search...</span>
+          <kbd className="kbd-hint">Ctrl+K</kbd>
+        </button>
+
+        <button
+          type="button"
+          onClick={toggleTheme}
+          className="btn btn-secondary"
+          style={{
+            padding: '7px 13px',
+            borderRadius: '999px',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: '6px',
+            cursor: 'pointer',
+          }}
           title={theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
         >
           {theme === 'dark' ? (
             <>
               <Sun style={{ height: '14px', width: '14px', color: 'var(--primary-gold)' }} />
-              <span style={{ fontSize: '0.74rem', fontWeight: '600', color: 'var(--text-main)' }}>Light Mode</span>
+              <span style={{ fontSize: '0.74rem', fontWeight: 600, color: 'var(--text-main)' }}>
+                Light
+              </span>
             </>
           ) : (
             <>
               <Moon style={{ height: '14px', width: '14px', color: 'var(--accent-blue)' }} />
-              <span style={{ fontSize: '0.74rem', fontWeight: '600', color: 'var(--text-main)' }}>Dark Mode</span>
+              <span style={{ fontSize: '0.74rem', fontWeight: 600, color: 'var(--text-main)' }}>
+                Dark
+              </span>
             </>
           )}
         </button>
 
         <div className="header-date">
           <Calendar style={{ height: '14px', width: '14px' }} />
-          <span>June 12, 2026 (Operational Date)</span>
+          <span>{todayLabel || 'Today'}</span>
         </div>
 
         {criticalCount > 0 && (
-          <div className="header-critical-alerts">
+          <button
+            type="button"
+            onClick={handleJumpToAlerts}
+            className="header-critical-alerts"
+            title="Jump to Dashboard Alerts Center"
+          >
             <AlertTriangle style={{ height: '14px', width: '14px' }} />
             <span>{criticalCount} Critical Alerts</span>
-          </div>
+          </button>
         )}
       </div>
     </header>
@@ -124,9 +174,9 @@ function Header({ onToggleSidebar }: { onToggleSidebar: () => void }) {
 
 function MainLayout({ children }: { children: React.ReactNode }) {
   const { theme } = useFleet();
-  const [mobileSidebarOpen, setMobileSidebarOpen] = React.useState(false);
-  
-  // Update html and body classes reactively
+  const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
+  const [isSearchOpen, setIsSearchOpen] = useState(false);
+
   useEffect(() => {
     if (typeof window !== 'undefined') {
       if (theme === 'light') {
@@ -139,7 +189,6 @@ function MainLayout({ children }: { children: React.ReactNode }) {
     }
   }, [theme]);
 
-  // Remove preload class to enable transitions after initial render
   useEffect(() => {
     if (typeof window !== 'undefined') {
       const timer = setTimeout(() => {
@@ -149,17 +198,33 @@ function MainLayout({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
+  // Global Ctrl+K / Cmd+K Quick Search shortcut
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setIsSearchOpen((prev) => !prev);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, []);
+
   return (
     <div className="app-container">
       <Sidebar isOpen={mobileSidebarOpen} onClose={() => setMobileSidebarOpen(false)} />
-      <div 
-        className={`sidebar-overlay ${mobileSidebarOpen ? 'active' : ''}`} 
-        onClick={() => setMobileSidebarOpen(false)} 
+      <div
+        className={`sidebar-overlay ${mobileSidebarOpen ? 'active' : ''}`}
+        onClick={() => setMobileSidebarOpen(false)}
       />
       <div className="main-content">
-        <Header onToggleSidebar={() => setMobileSidebarOpen(prev => !prev)} />
+        <Header
+          onToggleSidebar={() => setMobileSidebarOpen((prev) => !prev)}
+          onOpenSearch={() => setIsSearchOpen(true)}
+        />
         {children}
       </div>
+      <GlobalSearchModal isOpen={isSearchOpen} onClose={() => setIsSearchOpen(false)} />
     </div>
   );
 }
@@ -168,27 +233,66 @@ export default function LayoutWrapper({ children }: { children: React.ReactNode 
   const pathname = usePathname();
   const router = useRouter();
   const isLoginPage = pathname === '/login';
-  const [authed, setAuthed] = React.useState(false);
+  const [authState, setAuthState] = useState<{
+    checked: boolean;
+    user: AuthUser | null;
+  }>({ checked: false, user: null });
 
   useEffect(() => {
-    const hasSession = !!localStorage.getItem('fleet_token');
-    if (!hasSession && !isLoginPage) {
-      router.replace('/login');
-    } else {
-      setAuthed(hasSession);
+    if (isLoginPage) {
+      setAuthState({ checked: true, user: null });
+      return;
     }
+
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await fetch('/api/auth/me', { credentials: 'include' });
+        if (!res.ok) {
+          localStorage.removeItem('fleet_token');
+          localStorage.removeItem('fleet_user');
+          if (!cancelled) {
+            setAuthState({ checked: true, user: null });
+            router.replace('/login');
+          }
+          return;
+        }
+        const data = (await res.json()) as { user?: AuthUser };
+        if (data.user) {
+          localStorage.setItem('fleet_user', JSON.stringify(data.user));
+          if (!cancelled) {
+            setAuthState({ checked: true, user: data.user });
+          }
+        } else {
+          if (!cancelled) {
+            setAuthState({ checked: true, user: null });
+            router.replace('/login');
+          }
+        }
+      } catch {
+        if (!cancelled) {
+          setAuthState({ checked: true, user: null });
+          router.replace('/login');
+        }
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
   }, [pathname, isLoginPage, router]);
 
   if (isLoginPage) {
     return <ToastProvider>{children}</ToastProvider>;
   }
-  if (!authed) {
+
+  if (!authState.checked || !authState.user) {
     return <LogoSpinner fullScreen size="lg" label="Verifying DVLA Fleet session..." />;
   }
 
   return (
     <ToastProvider>
-      <FleetProvider>
+      <FleetProvider initialUser={authState.user}>
         <MainLayout>{children}</MainLayout>
       </FleetProvider>
     </ToastProvider>

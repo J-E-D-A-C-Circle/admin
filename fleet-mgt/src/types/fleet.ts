@@ -1,5 +1,33 @@
 export type VehicleStatus = 'Active' | 'In Service' | 'Maintenance' | 'Out of Service';
 
+export type MaintenanceStatus = 'Scheduled' | 'Pending' | 'In Progress' | 'Completed';
+
+export type DriverStatus = 'Active' | 'On Leave' | 'Suspended';
+
+export type TripStatus = 'In Progress' | 'Completed';
+
+export type UserRole = 'Super Admin' | 'Fleet Manager' | 'Transport Officer' | 'Fleet Auditor';
+
+export interface AuthUser {
+  id: number;
+  username: string;
+  name: string;
+  email: string;
+  role: UserRole | string;
+  createdAt?: string;
+}
+
+export interface SystemSettings {
+  roadWorthyThreshold: number; // in days
+  insuranceThreshold: number; // in days
+  serviceReminderThreshold: number; // in days
+  serviceMonthsThreshold: number; // default 3 (months)
+  serviceMileageThreshold: number; // default 5000 (km)
+  adminName: string;
+  adminBranch: string;
+  fuelPricePerLiter: number; // in GHS
+}
+
 export interface Driver {
   id: string;
   name: string;
@@ -8,6 +36,9 @@ export interface Driver {
   email: string;
   licenseClass: string; // e.g., 'Class A', 'Class B', 'Class C', 'Class D', 'Class E', 'Class F'
   stationId: string; // references Station.id
+  licenseExpiry?: string; // ISO date string (YYYY-MM-DD)
+  medicalCertExpiry?: string; // ISO date string (YYYY-MM-DD)
+  status?: DriverStatus;
 }
 
 export interface Vehicle {
@@ -46,10 +77,12 @@ export interface MaintenanceLog {
   serviceType: string; // e.g., 'Air Condition Service', 'Engine Oil Change', etc.
   cost: number;
   notes: string;
-  status: 'Pending' | 'Completed';
+  status: MaintenanceStatus;
   partsReplaced: string[];
   otherWorkDone?: string;
   odometerReading?: number;
+  vendorName?: string;
+  invoiceRef?: string;
 }
 
 export interface FuelLog {
@@ -59,6 +92,24 @@ export interface FuelLog {
   liters: number;
   cost: number;
   odometerReading: number; // total mileage at fill-up
+}
+
+export interface TripLog {
+  id: string;
+  vehicleId: string;
+  driverName: string;
+  purpose: string;
+  origin: string;
+  destination: string;
+  requestingDepartment: string;
+  authorizingOfficer: string;
+  departureTime: string; // ISO local YYYY-MM-DDTHH:mm
+  returnTime?: string;
+  startOdometer: number;
+  endOdometer?: number;
+  distanceKm?: number;
+  status: TripStatus;
+  notes?: string;
 }
 
 export interface PartCount {
@@ -73,6 +124,17 @@ export interface AssignmentLog {
   driverName: string;
   stationId: string;
   notes?: string;
+}
+
+export interface FleetAuditLog {
+  id: number;
+  actorUsername: string;
+  actorRole: string;
+  action: string;
+  entityType: string;
+  entityId: string;
+  summary: string;
+  createdAt: string;
 }
 
 export interface CMSData {

@@ -83,7 +83,7 @@ export default function PrintLabelsPage() {
         </p>
         <button
           onClick={() => window.close()}
-          className="px-5 py-2.5 bg-slate-900 hover:bg-slate-800 border border-slate-850 text-white rounded-lg transition-colors font-semibold text-sm shadow-md"
+          className="px-5 py-2.5 bg-slate-900 hover:bg-slate-800 border border-slate-800 text-white rounded-lg transition-colors font-semibold text-sm shadow-md"
         >
           Close Page
         </button>
@@ -111,7 +111,7 @@ export default function PrintLabelsPage() {
         <div className="flex items-center space-x-3">
           <button
             onClick={() => window.close()}
-            className="flex items-center space-x-2 px-4 py-2 border border-slate-800 hover:bg-slate-800 rounded-lg text-sm text-slate-350 hover:text-white transition-colors"
+            className="flex items-center space-x-2 px-4 py-2 border border-slate-800 hover:bg-slate-800 rounded-lg text-sm text-slate-300 hover:text-white transition-colors"
           >
             <ArrowLeft className="w-4 h-4" />
             <span>Close Tab</span>
@@ -127,13 +127,13 @@ export default function PrintLabelsPage() {
       </div>
 
       {/* Pages Container with scaling for mobile */}
-      <div className="w-full pb-6 print:pb-0 flex justify-center overflow-hidden">
-        <div 
-          className="flex flex-col items-center gap-8 print:gap-0 print:p-0"
+      <div className="w-full pb-6 print:pb-0 flex justify-center overflow-hidden print:overflow-visible print:block">
+        <div
+          className="print-labels-scaler flex flex-col items-center gap-8 print:gap-0 print:p-0 print:block"
           style={{
             transform: `scale(${scale})`,
             transformOrigin: 'top center',
-            marginBottom: scale < 1 ? `-${(1 - scale) * (pages.length * 297)}mm` : '0'
+            marginBottom: scale < 1 ? `-${(1 - scale) * (pages.length * 297)}mm` : '0',
           }}
         >
         {pages.map((pageAssets, pageIdx) => (
@@ -230,19 +230,27 @@ export default function PrintLabelsPage() {
       {/* CSS overrides for print layout */}
       <style dangerouslySetInnerHTML={{ __html: `
         @page {
+          size: A4 portrait;
           margin: 0;
         }
         @media print {
-          body {
+          html, body {
             background-color: white !important;
             color: black !important;
             padding: 0 !important;
             margin: 0 !important;
+            height: auto !important;
+            overflow: visible !important;
           }
           .min-h-screen {
             min-height: auto !important;
             background: none !important;
             padding: 0 !important;
+            display: block !important;
+          }
+          .print-labels-scaler {
+            transform: none !important;
+            margin-bottom: 0 !important;
           }
           .a4-sheet {
             box-shadow: none !important;

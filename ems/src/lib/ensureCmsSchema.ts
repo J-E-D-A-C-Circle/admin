@@ -49,7 +49,48 @@ async function runBootstrap(): Promise<void> {
     console.warn('[EMS CMS] Could not inspect/alter ems_dispatches.purpose:', err);
   }
 
-  // 4. Seed default purposes if table is empty
+  // 4. Safely migrate legacy ems_notifications.dedupeKey -> dedupe_key on existing MySQL volumes
+  try {
+    const [notifCols]: any = await db.execute(sql`SHOW COLUMNS FROM ems_notifications`);
+    const colNames = new Set<string>(
+      Array.isArray(notifCols) ? notifCols.map((c: any) => String(c.Field)) : []
+    );
+    const hasLegacy = colNames.has('dedupeKey');
+    const hasSnake = colNames.has('dedupe_key');
+
+    if (hasLegacy && !hasSnake) {
+      try {
+        await db.execute(sql`ALTER TABLE ems_notifications DROP INDEX uq_ems_notif_dedupe`);
+      } catch {
+        // Index may not exist or already named differently
+      }
+      await db.execute(
+        sql`ALTER TABLE ems_notifications CHANGE COLUMN dedupeKey dedupe_key VARCHAR(120) DEFAULT NULL`
+      );
+      try {
+        await db.execute(
+          sql`ALTER TABLE ems_notifications ADD UNIQUE KEY uq_ems_notif_dedupe (user_id, dedupe_key)`
+        );
+      } catch {
+        // Index already exists
+      }
+    } else if (!hasSnake) {
+      await db.execute(
+        sql`ALTER TABLE ems_notifications ADD COLUMN dedupe_key VARCHAR(120) DEFAULT NULL AFTER return_id`
+      );
+      try {
+        await db.execute(
+          sql`ALTER TABLE ems_notifications ADD UNIQUE KEY uq_ems_notif_dedupe (user_id, dedupe_key)`
+        );
+      } catch {
+        // Index already exists
+      }
+    }
+  } catch (err) {
+    console.warn('[EMS CMS] Could not inspect/migrate ems_notifications.dedupe_key:', err);
+  }
+
+  // 5. Seed default purposes if table is empty
   const [purposeCountRows]: any = await db.execute(sql`SELECT COUNT(*) AS cnt FROM ems_purposes`);
   const purposeCount = Number(purposeCountRows?.[0]?.cnt ?? 0);
   if (purposeCount === 0) {
@@ -68,7 +109,7 @@ async function runBootstrap(): Promise<void> {
     }
   }
 
-  // 5. Seed default settings if missing
+  // 6. Seed default settings if missing
   for (const [key, val] of Object.entries(DEFAULT_CMS_SETTINGS)) {
     await db.execute(
       sql`INSERT IGNORE INTO ems_settings (setting_key, setting_value) VALUES (${key}, ${val})`

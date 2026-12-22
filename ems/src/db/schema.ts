@@ -155,3 +155,19 @@ export const auditLogs = mysqlTable('dms_audit_logs', {
   affectedRecord: varchar('affected_record', { length: 255 }),
   createdAt: datetime('created_at').default(sql`CURRENT_TIMESTAMP`).notNull(),
 });
+
+// EMS PURPOSES TABLE (CMS-managed document classifications)
+export const emsPurposes = mysqlTable('ems_purposes', {
+  id: int('id').primaryKey().autoincrement(),
+  name: varchar('name', { length: 100 }).notNull().unique(),
+  description: varchar('description', { length: 255 }),
+  createdAt: datetime('created_at').default(sql`CURRENT_TIMESTAMP`).notNull(),
+  updatedAt: datetime('updated_at').default(sql`CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP`).notNull(),
+});
+
+// EMS SETTINGS TABLE (operational & imprest configuration)
+export const emsSettings = mysqlTable('ems_settings', {
+  settingKey: varchar('setting_key', { length: 80 }).primaryKey(),
+  settingValue: varchar('setting_value', { length: 500 }).notNull(),
+  updatedAt: datetime('updated_at').default(sql`CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP`).notNull(),
+});

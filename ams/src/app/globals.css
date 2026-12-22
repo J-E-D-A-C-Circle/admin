@@ -171,18 +171,31 @@ html.light .text-white {
   color: #09090b !important;
 }
 
-/* Keep explicit white text white on filled buttons & emerald badges */
+/* Keep explicit white text white on filled buttons, colored badges & Leaflet dark tooltips */
 html.light .bg-amber-500,
 html.light .bg-amber-600,
 html.light .bg-emerald-600,
+html.light .bg-emerald-600\/90,
 html.light .bg-emerald-700,
+html.light .bg-indigo-600,
+html.light .bg-indigo-700,
+html.light .bg-blue-500,
+html.light .bg-blue-600,
+html.light .bg-red-500,
 html.light .bg-red-600,
 html.light .bg-zinc-950,
 html.light .bg-amber-500 *,
 html.light .bg-amber-600 *,
 html.light .bg-emerald-600 *,
+html.light .bg-emerald-600\/90 *,
 html.light .bg-emerald-700 *,
-html.light .bg-red-600 * {
+html.light .bg-indigo-600 *,
+html.light .bg-indigo-700 *,
+html.light .bg-blue-500 *,
+html.light .bg-blue-600 *,
+html.light .bg-red-500 *,
+html.light .bg-red-600 *,
+html.light .leaflet-tooltip .text-white {
   color: #ffffff !important;
 }
 
@@ -221,10 +234,21 @@ html.light .border-emerald-900\/50 { border-color: #a7f3d0 !important; }
 html.light .text-emerald-100 { color: #047857 !important; }
 
 html.light .text-amber-400 { color: #047857 !important; }
+/* Preserve warm amber warning tones for Missing / Warning surfaces & badges in light mode */
 html.light .bg-amber-950\/50,
-html.light .bg-amber-950\/20 { background-color: #ecfdf5 !important; }
-html.light .border-amber-900\/50 { border-color: #a7f3d0 !important; }
-html.light .text-amber-100 { color: #065f46 !important; }
+html.light .bg-amber-950\/20,
+html.light .bg-amber-950\/40 { background-color: #fffbeb !important; }
+html.light .border-amber-900\/50,
+html.light .border-amber-900\/40 { border-color: #fde68a !important; }
+html.light .text-amber-100 { color: #92400e !important; }
+html.light .bg-amber-950\/50.text-amber-400,
+html.light .bg-amber-950\/50 .text-amber-400,
+html.light .bg-amber-950\/20 .text-amber-400,
+html.light .bg-amber-950\/20 .text-amber-400\/80,
+html.light [data-warning-amber="true"],
+html.light [data-warning-amber="true"] * {
+  color: #b45309 !important;
+}
 
 html.light .text-red-400 { color: #b91c1c !important; }
 html.light .bg-red-950\/50,
@@ -253,7 +277,7 @@ html.light .bg-orange-950\/20 { background-color: #fff7ed !important; }
 html.light .border-orange-900\/50 { border-color: #fed7aa !important; }
 html.light .text-orange-100 { color: #c2410c !important; }
 
-/* Recharts tooltip styling in light mode */
+/* Recharts tooltip styling in light and dark modes */
 html.light .recharts-default-tooltip {
   background-color: #ffffff !important;
   border: 1px solid #e5e7eb !important;
@@ -264,6 +288,32 @@ html.light .recharts-default-tooltip {
 html.light .recharts-default-tooltip .recharts-tooltip-item,
 html.light .recharts-default-tooltip .recharts-tooltip-label {
   color: #09090b !important;
+}
+
+html.dark .recharts-default-tooltip {
+  background-color: #0d1322 !important;
+  border: 1px solid #1c263b !important;
+  border-radius: 12px !important;
+  box-shadow: 0 14px 32px -8px rgba(0, 0, 0, 0.65) !important;
+}
+
+html.dark .recharts-default-tooltip .recharts-tooltip-item,
+html.dark .recharts-default-tooltip .recharts-tooltip-label {
+  color: #f8fafc !important;
+}
+
+/* Print utilities for Waybills, Clearance Certificates & Labels */
+@media print {
+  body::before {
+    display: none !important;
+  }
+  .print-sheet-only {
+    position: static !important;
+    box-shadow: none !important;
+    border: none !important;
+    background: #ffffff !important;
+    color: #0f172a !important;
+  }
 }
 
 /* Leaflet Enterprise Theme Overrides */

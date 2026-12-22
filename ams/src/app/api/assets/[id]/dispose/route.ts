@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { db } from '@/db';
 import { assets, disposals, assetHistory, auditLogs } from '@/db/schema';
 import { eq } from 'drizzle-orm';
-import { verifyAuth, unauthorizedResponse, forbiddenResponse } from '@/lib/auth-helper';
+import { verifyAuth, extractClientIp, unauthorizedResponse, forbiddenResponse } from '@/lib/auth-helper';
 
 const disposeSchema = z.object({
   disposalMethod: z.enum(['Auction', 'Scrapped', 'Donated', 'Written_Off']),
@@ -14,7 +14,7 @@ const disposeSchema = z.object({
 
 export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const caller = verifyAuth(req);
+    const caller = await verifyAuth(req);
     if (!caller) return unauthorizedResponse();
     if (caller.role !== 'Super Admin') return forbiddenResponse('Only Super Admins can dispose of assets');
 
@@ -37,7 +37,6 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       rawRv !== '' && Number.isFinite(Number(rawRv)) ? Number(rawRv).toFixed(2) : null;
 
     await db.transaction(async (tx) => {
-      // Record the disposal
       await tx.insert(disposals).values({
         assetId: id,
         disposalMethod,
@@ -47,28 +46,28 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
         notes: notes || null,
       });
 
-      // Update asset status
       const nextStatus = disposalMethod === 'Auction' ? 'Auctioned' : 'Obsolete';
       await tx.update(assets).set({ status: nextStatus, updatedAt: new Date() }).where(eq(assets.assetId, id));
 
-      // Log history
       await tx.insert(assetHistory).values({
         assetId: id,
         actionType: 'Obsolete',
-        description: `Asset marked obsolete via ${disposalMethod.replace('_', ' ')}. ${notes ? `Notes: ${notes}` : ''}${realisedValue ? ` Realised Value: GHS ${realisedValue}` : ''}`.trim(),
+        description: `Asset marked ${nextStatus.toLowerCase()} via ${disposalMethod.replace('_', ' ')}. ${notes ? `Notes: ${notes}` : ''}${normalizedRealisedValue ? ` Realised Value: GHS ${normalizedRealisedValue}` : ''}`.trim(),
         userId: caller.sub,
       });
 
-      // Audit
       await tx.insert(auditLogs).values({
-        action: 'Asset Marked Obsolete',
+        action: nextStatus === 'Auctioned' ? 'Asset Auctioned' : 'Asset Marked Obsolete',
         userId: caller.sub,
-        ipAddress: req.headers.get('x-forwarded-for') || '127.0.0.1',
-        affectedRecord: id,
+        ipAddress: extractClientIp(req),
+        affectedRecord: id.slice(0, 255),
       });
     });
 
-    return NextResponse.json({ success: true, message: `Asset ${id} marked as obsolete successfully.` });
+    return NextResponse.json({
+      success: true,
+      message: `Asset ${id} disposed successfully (${disposalMethod.replace('_', ' ')}).`,
+    });
   } catch (err: any) {
     console.error('Dispose asset error:', err);
     return NextResponse.json({ message: 'Internal Server Error', error: err.message }, { status: 500 });

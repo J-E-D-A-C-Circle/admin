@@ -16,7 +16,8 @@ import {
 } from 'lucide-react';
 import './login.css';
 
-const DEMO_PASSWORD = 'password123';
+const IS_DEMO_MODE = process.env.NEXT_PUBLIC_DEMO_MODE === 'true';
+const DEMO_PASSWORD = IS_DEMO_MODE ? 'password123' : '';
 
 const DEMO_ACCOUNTS = [
   { username: 'admin', role: 'Fleet Administrator' },
@@ -25,7 +26,7 @@ const DEMO_ACCOUNTS = [
   { username: 'fleet_auditor', role: 'Fleet Auditor' },
 ];
 
-const FEATURES = ['Vehicle Registry', 'Maintenance', 'Fuel Tracking', 'Driver Records'];
+const FEATURES = ['Vehicle Registry', 'Trip Dispatch', 'Maintenance', 'Fuel Tracking'];
 
 export default function LoginPage() {
   const router = useRouter();
@@ -34,13 +35,31 @@ export default function LoginPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
-  const [portalUrl, setPortalUrl] = useState('http://localhost:3000');
+  const [portalUrl, setPortalUrl] = useState(
+    process.env.NEXT_PUBLIC_PORTAL_URL || 'http://localhost:3000'
+  );
 
   useEffect(() => {
-    if (typeof window !== 'undefined' && window.location.hostname) {
-      setPortalUrl(`http://${window.location.hostname}:3000`);
+    if (process.env.NEXT_PUBLIC_PORTAL_URL) {
+      setPortalUrl(process.env.NEXT_PUBLIC_PORTAL_URL);
+    } else if (typeof window !== 'undefined' && window.location.hostname) {
+      setPortalUrl(`${window.location.protocol}//${window.location.hostname}:3000`);
     }
-  }, []);
+
+    // Redirect already-authenticated users away from /login
+    let cancelled = false;
+    fetch('/api/auth/me', { credentials: 'include' })
+      .then((res) => {
+        if (!cancelled && res.ok) {
+          router.replace('/');
+        }
+      })
+      .catch(() => {});
+
+    return () => {
+      cancelled = true;
+    };
+  }, [router]);
 
   const signIn = async (user: string, pass: string) => {
     setError('');
@@ -48,20 +67,29 @@ export default function LoginPage() {
     try {
       const res = await fetch('/api/auth/login', {
         method: 'POST',
+        credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ username: user, password: pass }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.message || 'Authentication failed');
 
-      localStorage.setItem('fleet_token', data.token);
+      if (data.token) {
+        localStorage.setItem('fleet_token', data.token);
+      }
       localStorage.setItem(
         'fleet_user',
-        JSON.stringify({ userId: data.userId, username: data.username, name: data.name, email: data.email, role: data.role })
+        JSON.stringify({
+          id: data.userId,
+          username: data.username,
+          name: data.name,
+          email: data.email,
+          role: data.role,
+        })
       );
-      router.push('/');
-    } catch (err: any) {
-      setError(err.message || 'Login failed. Please check credentials.');
+      router.replace('/');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Login failed. Please check credentials.');
     } finally {
       setLoading(false);
     }
@@ -73,6 +101,7 @@ export default function LoginPage() {
   };
 
   const handleQuickLogin = (user: string) => {
+    if (!IS_DEMO_MODE) return;
     setUsername(user);
     setPassword(DEMO_PASSWORD);
     signIn(user, DEMO_PASSWORD);
@@ -111,8 +140,8 @@ export default function LoginPage() {
             </span>
             <h1 className="lg-title">Fleet Management Portal</h1>
             <p className="lg-desc">
-              Official DVLA fleet system for vehicle registration, driver records, maintenance
-              scheduling and fuel efficiency monitoring across all depots.
+              Official DVLA fleet system for vehicle registration, driver records, trip dispatch,
+              maintenance scheduling, and fuel efficiency monitoring across all depots.
             </p>
 
             <div className="lg-chips">
@@ -194,28 +223,30 @@ export default function LoginPage() {
             </button>
           </form>
 
-          <div className="lg-demo">
-            <div className="lg-demo-head">
-              <span>
-                <KeyRound /> Demo quick logins
-              </span>
-              <em>Default: {DEMO_PASSWORD}</em>
+          {IS_DEMO_MODE && (
+            <div className="lg-demo">
+              <div className="lg-demo-head">
+                <span>
+                  <KeyRound /> Demo quick logins
+                </span>
+                <em>Demo Mode Enabled</em>
+              </div>
+              <div className="lg-demo-grid">
+                {DEMO_ACCOUNTS.map((acc) => (
+                  <button
+                    key={acc.username}
+                    type="button"
+                    className="lg-demo-btn"
+                    disabled={loading}
+                    onClick={() => handleQuickLogin(acc.username)}
+                  >
+                    <span className="lg-demo-user">{acc.username}</span>
+                    <span className="lg-demo-role">{acc.role}</span>
+                  </button>
+                ))}
+              </div>
             </div>
-            <div className="lg-demo-grid">
-              {DEMO_ACCOUNTS.map((acc) => (
-                <button
-                  key={acc.username}
-                  type="button"
-                  className="lg-demo-btn"
-                  disabled={loading}
-                  onClick={() => handleQuickLogin(acc.username)}
-                >
-                  <span className="lg-demo-user">{acc.username}</span>
-                  <span className="lg-demo-role">{acc.role}</span>
-                </button>
-              ))}
-            </div>
-          </div>
+          )}
         </section>
       </div>
     </main>

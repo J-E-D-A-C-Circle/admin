@@ -13,7 +13,7 @@ function parsePositiveInt(val: string | null): number | null {
 
 export async function GET(req: NextRequest) {
   try {
-    const caller = verifyAuth(req);
+    const caller = await verifyAuth(req);
     if (!caller) return unauthorizedResponse();
 
     await ensureSchema();

@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState, useRef } from 'react';
 import { api } from '@/lib/api';
+import { extractAssetIdFromQr } from '@/lib/utils';
 import {
   Search, ClipboardCheck, Loader2, AlertCircle, CheckCircle2,
   X, ChevronLeft, ChevronRight, ShieldCheck, AlertTriangle, Skull,
@@ -113,15 +114,45 @@ export default function VerificationsPage() {
   // Discrepancy warning
   const discrepancy = selectedAsset && selectedStationId && String(selectedAsset.stationId) !== selectedStationId;
 
+  const openVerifyForAsset = async (rawIdOrUrl: string) => {
+    const parsedId = extractAssetIdFromQr(rawIdOrUrl) || rawIdOrUrl.trim();
+    if (!parsedId) return;
+    setError('');
+    setAssetSearch(parsedId);
+    setForm((p) => ({ ...p, assetId: parsedId }));
+    setShowModal(true);
+    try {
+      const asset = await api.getAsset(parsedId);
+      setSelectedAsset(asset);
+      setForm((p) => ({ ...p, assetId: asset.assetId }));
+      setAssetSearch(asset.assetId);
+    } catch {
+      setSelectedAsset(null);
+    }
+  };
+
   useEffect(() => {
     fetchStats();
     api.getLookups().then(setLookups).catch(console.error);
     const u = localStorage.getItem('dams_user');
     if (u) {
-      const p = JSON.parse(u);
-      setUserRole(p.role);
-      setUserStationId(p.stationId);
+      try {
+        const p = JSON.parse(u);
+        setUserRole(p.role || '');
+        setUserStationId(p.stationId ?? null);
+        if (p.stationId) {
+          setSelectedStationId(String(p.stationId));
+        }
+      } catch {}
     }
+
+    if (typeof window !== 'undefined') {
+      const prefillId = new URLSearchParams(window.location.search).get('assetId');
+      if (prefillId) {
+        void openVerifyForAsset(prefillId);
+      }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
@@ -140,8 +171,8 @@ export default function VerificationsPage() {
     const delayDebounce = setTimeout(async () => {
       setSearchingAssets(true);
       try {
+        // Allow cross-station lookup so assets physically found at a different station trigger the Location Discrepancy warning
         const queryParams: any = { search: assetSearch, limit: 10 };
-        if (selectedStationId) queryParams.stationId = selectedStationId;
         const res = await api.getAssets(queryParams);
         setSuggestions(res.data || []);
       } catch (err) {
@@ -151,7 +182,7 @@ export default function VerificationsPage() {
       }
     }, 300);
     return () => clearTimeout(delayDebounce);
-  }, [assetSearch, selectedStationId, selectedAsset]);
+  }, [assetSearch, selectedAsset]);
 
   const fetchStats = async () => {
     try {
@@ -641,7 +672,7 @@ export default function VerificationsPage() {
               
               <div>
                 <label className={labelClass}>Current Station (Where are you?) *</label>
-                <Select value={selectedStationId} onValueChange={(val) => { setSelectedStationId(val); setAssetSearch(''); setForm(p => ({...p, assetId: ''})); setSelectedAsset(null); }}>
+                <Select value={selectedStationId} onValueChange={(val) => setSelectedStationId(val)}>
                   <SelectTrigger className="w-full">
                     <SelectValue placeholder="Select station" />
                   </SelectTrigger>
@@ -687,7 +718,10 @@ export default function VerificationsPage() {
                           }}
                           className="w-full text-left px-3 py-2 hover:bg-slate-900 flex flex-col"
                         >
-                          <span className="font-mono text-xs text-amber-500">{asset.assetId}</span>
+                          <div className="flex items-center justify-between w-full gap-2">
+                            <span className="font-mono text-xs text-amber-500">{asset.assetId}</span>
+                            <span className="text-[10px] text-slate-400 truncate">{asset.stationName || 'Unassigned'}</span>
+                          </div>
                           <span className="text-xs text-slate-200 truncate">{asset.name}</span>
                         </button>
                       ))
@@ -825,12 +859,13 @@ export default function VerificationsPage() {
 
       {/* Barcode Scanner Modal Component */}
       {showScanner && (
-        <ScannerModal onClose={() => setShowScanner(false)} onScan={(id) => {
-          setShowScanner(false);
-          setAssetSearch(id);
-          setForm(p => ({...p, assetId: id}));
-          setShowModal(true);
-        }} />
+        <ScannerModal
+          onClose={() => setShowScanner(false)}
+          onScan={(decodedText) => {
+            setShowScanner(false);
+            void openVerifyForAsset(decodedText);
+          }}
+        />
       )}
 
       {/* History Drawer */}

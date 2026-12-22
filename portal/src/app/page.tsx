@@ -13,93 +13,28 @@ import {
   X,
 } from 'lucide-react';
 
-interface ServiceDetail {
-  online: boolean;
-  latency: number;
-}
-
-interface ServiceStatus {
-  ams: boolean | null;
-  ems: boolean | null;
-  fleet: boolean | null;
-  details?: {
-    ams: ServiceDetail;
-    ems: ServiceDetail;
-    fleet: ServiceDetail;
-  };
-}
-
 export default function CentralPortal() {
-  const [, setStatus] = useState<ServiceStatus>({
-    ams: null,
-    ems: null,
-    fleet: null,
-  });
   const [currentTime, setCurrentTime] = useState<string>('');
   const [currentDate, setCurrentDate] = useState<string>('');
   const [searchQuery, setSearchQuery] = useState('');
   const [isRefreshing, setIsRefreshing] = useState(false);
-  const [host, setHost] = useState('localhost');
+  const [originInfo, setOriginInfo] = useState({ protocol: 'http:', host: 'localhost' });
   const searchInputRef = useRef<HTMLInputElement>(null);
 
-  const fetchStatus = async () => {
+  const handleRefresh = () => {
     setIsRefreshing(true);
-    try {
-      const res = await fetch('/api/health', { cache: 'no-store' });
-      if (res.ok) {
-        const data = await res.json();
-        setStatus({
-          ams: data.ams,
-          ems: data.ems,
-          fleet: data.fleet,
-          details: data.details,
-        });
-        setIsRefreshing(false);
-        return;
-      }
-    } catch {
-      // Browser direct fallback
+    if (typeof window !== 'undefined') {
+      window.location.reload();
     }
-
-    const currentHost = typeof window !== 'undefined' ? window.location.hostname : 'localhost';
-    const checkClient = async (url: string) => {
-      const start = Date.now();
-      try {
-        const ctrl = new AbortController();
-        const tid = setTimeout(() => ctrl.abort(), 2000);
-        await fetch(url, { mode: 'no-cors', signal: ctrl.signal });
-        clearTimeout(tid);
-        return { online: true, latency: Math.max(2, Date.now() - start) };
-      } catch {
-        return { online: false, latency: 0 };
-      }
-    };
-
-    const [amsRes, emsRes, fleetRes] = await Promise.all([
-      checkClient(`http://${currentHost}:3001`),
-      checkClient(`http://${currentHost}:3002`),
-      checkClient(`http://${currentHost}:3003`),
-    ]);
-
-    setStatus({
-      ams: amsRes.online,
-      ems: emsRes.online,
-      fleet: fleetRes.online,
-      details: {
-        ams: amsRes,
-        ems: emsRes,
-        fleet: fleetRes,
-      },
-    });
-    setIsRefreshing(false);
   };
 
   useEffect(() => {
     if (typeof window !== 'undefined' && window.location.hostname) {
-      setHost(window.location.hostname);
+      setOriginInfo({
+        protocol: window.location.protocol || 'http:',
+        host: window.location.hostname,
+      });
     }
-    fetchStatus();
-    const interval = setInterval(fetchStatus, 10000);
 
     const updateClock = () => {
       const now = new Date();
@@ -133,18 +68,24 @@ export default function CentralPortal() {
     window.addEventListener('keydown', handleKeyDown);
 
     return () => {
-      clearInterval(interval);
       clearInterval(clockInterval);
       window.removeEventListener('keydown', handleKeyDown);
     };
   }, []);
+
+  const amsUrl =
+    process.env.NEXT_PUBLIC_AMS_URL || `${originInfo.protocol}//${originInfo.host}:3001`;
+  const emsUrl =
+    process.env.NEXT_PUBLIC_EMS_URL || `${originInfo.protocol}//${originInfo.host}:3002`;
+  const fleetUrl =
+    process.env.NEXT_PUBLIC_FLEET_URL || `${originInfo.protocol}//${originInfo.host}:3003`;
 
   const modules = [
     {
       id: 'ams',
       title: 'Asset Management System',
       acronym: 'AMS',
-      url: `http://${host}:3001`,
+      url: amsUrl,
       icon: Package,
       accentBar: 'from-emerald-600 via-emerald-500 to-teal-500',
       borderHover: 'hover:border-emerald-500/40',
@@ -160,7 +101,7 @@ export default function CentralPortal() {
       id: 'ems',
       title: 'Ghana Post Tracking',
       acronym: 'EMS',
-      url: `http://${host}:3002`,
+      url: emsUrl,
       icon: Mail,
       accentBar: 'from-teal-600 via-cyan-500 to-sky-500',
       borderHover: 'hover:border-teal-500/40',
@@ -176,7 +117,7 @@ export default function CentralPortal() {
       id: 'fleet',
       title: 'Fleet Management System',
       acronym: 'FMS',
-      url: `http://${host}:3003`,
+      url: fleetUrl,
       icon: Car,
       accentBar: 'from-blue-700 via-indigo-600 to-blue-500',
       borderHover: 'hover:border-blue-500/40',
@@ -198,7 +139,7 @@ export default function CentralPortal() {
         m.title.toLowerCase().includes(q) ||
         m.acronym.toLowerCase().includes(q)
     );
-  }, [searchQuery, host]);
+  }, [searchQuery, originInfo]);
 
   return (
     <div className="min-h-screen bg-[#f7f8fa] text-zinc-950 flex flex-col justify-between relative overflow-x-hidden selection:bg-emerald-100 selection:text-emerald-950">
@@ -247,7 +188,7 @@ export default function CentralPortal() {
               )}
 
               <button
-                onClick={fetchStatus}
+                onClick={handleRefresh}
                 disabled={isRefreshing}
                 title="Refresh"
                 className="w-9 h-9 rounded-full bg-white/90 border border-zinc-200/80 text-zinc-500 hover:text-black hover:border-zinc-300 hover:bg-white shadow-[0_1px_3px_rgba(9,9,11,0.04)] flex items-center justify-center transition-all cursor-pointer active:scale-95"

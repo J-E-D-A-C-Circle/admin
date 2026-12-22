@@ -1,6 +1,6 @@
 'use client';
 
-import React, { createContext, useContext, useState, useCallback, useEffect, useRef } from 'react';
+import React, { createContext, useContext, useState, useCallback, useEffect, useRef, useMemo } from 'react';
 import { CheckCircle2, AlertCircle, AlertTriangle, Info, X } from 'lucide-react';
 
 export type ToastType = 'success' | 'error' | 'warning' | 'info';
@@ -127,13 +127,18 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
     [showToast]
   );
 
+  const contextValue = useMemo(
+    () => ({ showToast, success, error, warning, info, removeToast }),
+    [showToast, success, error, warning, info, removeToast]
+  );
+
   return (
-    <ToastContext.Provider value={{ showToast, success, error, warning, info, removeToast }}>
+    <ToastContext.Provider value={contextValue}>
       {children}
       <div
         aria-live="polite"
         aria-atomic="true"
-        className="fixed top-5 right-5 z-[250] flex flex-col gap-2.5 w-[calc(100vw-2rem)] max-w-[380px] pointer-events-none"
+        className="fixed top-5 right-5 z-[250] flex flex-col gap-2.5 w-[calc(100vw-2rem)] max-w-[380px] pointer-events-none print:hidden"
       >
         {toasts.map((toast) => {
           const meta = TYPE_META[toast.type];

@@ -8,6 +8,7 @@ import React, {
   useEffect,
   useMemo,
   useCallback,
+  useId,
 } from 'react';
 import { createPortal } from 'react-dom';
 import { Check, ChevronDown } from 'lucide-react';
@@ -18,6 +19,7 @@ interface SelectContextValue {
   open: boolean;
   setOpen: React.Dispatch<React.SetStateAction<boolean>>;
   disabled?: boolean;
+  listboxId: string;
   triggerRef: React.RefObject<HTMLButtonElement | null>;
   contentRef: React.RefObject<HTMLDivElement | null>;
   labelsMap: Map<string, React.ReactNode>;
@@ -34,11 +36,11 @@ function useSelectContext() {
 function extractLabels(children: React.ReactNode, map: Map<string, React.ReactNode>) {
   React.Children.forEach(children, (child) => {
     if (!React.isValidElement(child)) return;
-    const props = child.props as Record<string, any>;
-    if ((child.type as any)?.__isSelectItem && typeof props.value === 'string') {
-      map.set(props.value, props.children);
+    const props = child.props as Record<string, unknown>;
+    if ((child.type as { __isSelectItem?: boolean })?.__isSelectItem && typeof props.value === 'string') {
+      map.set(props.value, props.children as React.ReactNode);
     } else if (props?.children) {
-      extractLabels(props.children, map);
+      extractLabels(props.children as React.ReactNode, map);
     }
   });
 }
@@ -62,6 +64,8 @@ export function Select({
   const [open, setOpen] = useState(false);
   const triggerRef = useRef<HTMLButtonElement | null>(null);
   const contentRef = useRef<HTMLDivElement | null>(null);
+  const reactId = useId();
+  const listboxId = `ui-select-listbox-${reactId}`;
 
   const isControlled = controlledValue !== undefined;
   const value = isControlled ? controlledValue : uncontrolledValue;
@@ -85,6 +89,20 @@ export function Select({
   useEffect(() => {
     if (!open) return;
 
+    const getOptions = (): HTMLButtonElement[] => {
+      if (!contentRef.current) return [];
+      return Array.from(
+        contentRef.current.querySelectorAll<HTMLButtonElement>('[role="option"]:not(:disabled)')
+      );
+    };
+
+    // Focus currently selected option or first option when opened
+    requestAnimationFrame(() => {
+      const options = getOptions();
+      const selected = options.find((el) => el.getAttribute('aria-selected') === 'true');
+      (selected || options[0])?.focus();
+    });
+
     const handlePointerDown = (e: MouseEvent) => {
       const target = e.target as Node;
       if (
@@ -98,8 +116,27 @@ export function Select({
 
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
+        e.preventDefault();
         setOpen(false);
         triggerRef.current?.focus();
+        return;
+      }
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp' || e.key === 'Home' || e.key === 'End') {
+        const options = getOptions();
+        if (options.length === 0) return;
+        e.preventDefault();
+        const activeIdx = options.findIndex((el) => el === document.activeElement);
+        let nextIdx = 0;
+        if (e.key === 'Home') {
+          nextIdx = 0;
+        } else if (e.key === 'End') {
+          nextIdx = options.length - 1;
+        } else if (e.key === 'ArrowDown') {
+          nextIdx = activeIdx < 0 ? 0 : (activeIdx + 1) % options.length;
+        } else if (e.key === 'ArrowUp') {
+          nextIdx = activeIdx <= 0 ? options.length - 1 : activeIdx - 1;
+        }
+        options[nextIdx]?.focus();
       }
     };
 
@@ -119,6 +156,7 @@ export function Select({
         open,
         setOpen,
         disabled,
+        listboxId,
         triggerRef,
         contentRef,
         labelsMap,
@@ -137,27 +175,39 @@ export function SelectTrigger({
   className = '',
   style,
   children,
+  onClick,
+  onKeyDown,
+  disabled: triggerDisabled,
   ...props
 }: SelectTriggerProps) {
-  const { open, setOpen, disabled, triggerRef } = useSelectContext();
+  const { open, setOpen, disabled, listboxId, triggerRef } = useSelectContext();
+  const isDisabled = Boolean(disabled || triggerDisabled);
 
   return (
     <button
+      {...props}
       ref={triggerRef}
       type="button"
       role="combobox"
       aria-expanded={open}
       aria-haspopup="listbox"
-      disabled={disabled || props.disabled}
+      aria-controls={open ? listboxId : undefined}
+      disabled={isDisabled}
       onClick={(e) => {
-        props.onClick?.(e);
-        if (!disabled && !props.disabled) {
+        onClick?.(e);
+        if (!e.defaultPrevented && !isDisabled) {
           setOpen((prev) => !prev);
         }
       }}
       onKeyDown={(e) => {
-        props.onKeyDown?.(e);
-        if (e.key === 'ArrowDown' || e.key === 'Enter' || e.key === ' ') {
+        onKeyDown?.(e);
+        if (e.defaultPrevented || isDisabled) return;
+        if (
+          e.key === 'ArrowDown' ||
+          e.key === 'ArrowUp' ||
+          e.key === 'Enter' ||
+          e.key === ' '
+        ) {
           e.preventDefault();
           setOpen(true);
         }
@@ -165,7 +215,6 @@ export function SelectTrigger({
       data-state={open ? 'open' : 'closed'}
       className={`ui-select-trigger ${className}`.trim()}
       style={style}
-      {...props}
     >
       <span className="ui-select-trigger-value">{children}</span>
       <ChevronDown
@@ -194,7 +243,7 @@ export interface SelectContentProps {
 }
 
 export function SelectContent({ children, className = '', style }: SelectContentProps) {
-  const { open, triggerRef, contentRef } = useSelectContext();
+  const { open, listboxId, triggerRef, contentRef } = useSelectContext();
   const [coords, setCoords] = useState<{
     top: number;
     left: number;
@@ -244,6 +293,7 @@ export function SelectContent({ children, className = '', style }: SelectContent
   return createPortal(
     <div
       ref={contentRef}
+      id={listboxId}
       role="listbox"
       data-placement={coords.placement}
       className={`ui-select-content ${className}`.trim()}
@@ -295,4 +345,4 @@ export function SelectItem({ value, children, disabled = false, className = '' }
   );
 }
 
-(SelectItem as any).__isSelectItem = true;
+(SelectItem as unknown as { __isSelectItem: boolean }).__isSelectItem = true;

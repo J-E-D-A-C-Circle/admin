@@ -5,6 +5,7 @@ node_modules
 README.md
 Dockerfile
 .dockerignore
-backups/*.gz
-uploads/ems/*
-!uploads/ems/.gitkeep
+docker-compose*
+.env*
+backups
+uploads

@@ -29,7 +29,12 @@ async function handleResponse<T>(res: Response): Promise<T> {
     }
     const errorData = await res.json().catch(() => ({}));
     const message = errorData.message || `Request failed with status ${res.status}`;
-    throw new Error(message);
+    const err = new Error(message) as Error & { errors?: any[]; status?: number };
+    if (errorData.errors) {
+      err.errors = errorData.errors;
+    }
+    err.status = res.status;
+    throw err;
   }
   return res.json() as Promise<T>;
 }

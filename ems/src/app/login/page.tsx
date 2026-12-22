@@ -16,6 +16,8 @@ import {
 } from 'lucide-react';
 import './login.css';
 
+const SHOW_DEMO_ACCOUNTS = process.env.NEXT_PUBLIC_DEMO_MODE === 'true';
+
 const DEMO_ACCOUNTS = [
   { username: 'ems_officer', role: 'EMS Admin Officer' },
   { username: 'ems_mgr', role: 'EMS Station Manager' },
@@ -34,11 +36,13 @@ export default function LoginPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [portalUrl, setPortalUrl] = useState('http://localhost:3000');
+  const [portalUrl, setPortalUrl] = useState(process.env.NEXT_PUBLIC_PORTAL_URL || 'http://localhost:3000');
 
   useEffect(() => {
-    if (typeof window !== 'undefined' && window.location.hostname) {
-      setPortalUrl(`http://${window.location.hostname}:3000`);
+    if (process.env.NEXT_PUBLIC_PORTAL_URL) {
+      setPortalUrl(process.env.NEXT_PUBLIC_PORTAL_URL);
+    } else if (typeof window !== 'undefined' && window.location.hostname) {
+      setPortalUrl(`${window.location.protocol}//${window.location.hostname}:3000`);
     }
   }, []);
 
@@ -81,6 +85,7 @@ export default function LoginPage() {
   };
 
   const selectDemoAccount = (acc: (typeof DEMO_ACCOUNTS)[number]) => {
+    if (!SHOW_DEMO_ACCOUNTS) return;
     setUsername(acc.username);
     setPassword(DEMO_PASSWORD);
     handleLogin(undefined, acc.username, DEMO_PASSWORD);
@@ -202,28 +207,30 @@ export default function LoginPage() {
             </button>
           </form>
 
-          <div className="lg-demo">
-            <div className="lg-demo-head">
-              <span>
-                <KeyRound /> Demo quick logins
-              </span>
-              <em>Default: {DEMO_PASSWORD}</em>
+          {SHOW_DEMO_ACCOUNTS && (
+            <div className="lg-demo">
+              <div className="lg-demo-head">
+                <span>
+                  <KeyRound /> Demo quick logins
+                </span>
+                <em>Demo mode enabled</em>
+              </div>
+              <div className="lg-demo-grid">
+                {DEMO_ACCOUNTS.map((acc) => (
+                  <button
+                    key={acc.username}
+                    type="button"
+                    className="lg-demo-btn"
+                    disabled={loading}
+                    onClick={() => selectDemoAccount(acc)}
+                  >
+                    <span className="lg-demo-user">{acc.username}</span>
+                    <span className="lg-demo-role">{acc.role}</span>
+                  </button>
+                ))}
+              </div>
             </div>
-            <div className="lg-demo-grid">
-              {DEMO_ACCOUNTS.map((acc) => (
-                <button
-                  key={acc.username}
-                  type="button"
-                  className="lg-demo-btn"
-                  disabled={loading}
-                  onClick={() => selectDemoAccount(acc)}
-                >
-                  <span className="lg-demo-user">{acc.username}</span>
-                  <span className="lg-demo-role">{acc.role}</span>
-                </button>
-              ))}
-            </div>
-          </div>
+          )}
         </section>
       </div>
     </main>

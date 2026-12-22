@@ -10,7 +10,13 @@ import {
   users,
 } from '@/db/schema';
 import { eq, and, ne, desc } from 'drizzle-orm';
-import { verifyAuth, getScopeWhere, unauthorizedResponse, forbiddenResponse } from '@/lib/auth-helper';
+import {
+  verifyAuth,
+  getScopeWhere,
+  isInCallerScope,
+  unauthorizedResponse,
+  forbiddenResponse,
+} from '@/lib/auth-helper';
 import { logAudit } from '@/lib/audit-helper';
 import { ensureSchema } from '@/lib/ensureSchema';
 
@@ -23,8 +29,13 @@ const createCampaignSchema = z.object({
 export async function GET(req: NextRequest) {
   try {
     await ensureSchema();
-    const caller = verifyAuth(req);
+    const caller = await verifyAuth(req);
     if (!caller) return unauthorizedResponse();
+
+    const scope = getScopeWhere(caller);
+    const campaignConditions = [];
+    if (scope.stationId) campaignConditions.push(eq(auditCampaigns.stationId, scope.stationId));
+    if (scope.regionId) campaignConditions.push(eq(stations.regionId, scope.regionId));
 
     const campaigns = await db
       .select({
@@ -43,6 +54,7 @@ export async function GET(req: NextRequest) {
       .leftJoin(stations, eq(auditCampaigns.stationId, stations.id))
       .leftJoin(assetCategories, eq(auditCampaigns.categoryId, assetCategories.id))
       .leftJoin(users, eq(auditCampaigns.createdByUserId, users.id))
+      .where(campaignConditions.length > 0 ? and(...campaignConditions) : undefined)
       .orderBy(desc(auditCampaigns.startedAt));
 
     const allItems = await db
@@ -88,10 +100,10 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   try {
     await ensureSchema();
-    const caller = verifyAuth(req);
+    const caller = await verifyAuth(req);
     if (!caller) return unauthorizedResponse();
-    if (caller.role !== 'Super Admin' && caller.role !== 'Asset Officer' && caller.role !== 'Auditor') {
-      return forbiddenResponse('Permission denied to create audit campaigns');
+    if (caller.role !== 'Super Admin' && caller.role !== 'Asset Officer') {
+      return forbiddenResponse('Only Super Admins and Asset Officers can launch audit campaigns');
     }
 
     const body = await req.json();
@@ -103,10 +115,26 @@ export async function POST(req: NextRequest) {
     const { title, stationId, categoryId } = parsed.data;
     const scope = getScopeWhere(caller);
 
-    const conditions = [ne(assets.status, 'Obsolete')];
-    if (stationId) conditions.push(eq(assets.stationId, stationId));
-    else if (scope.stationId) conditions.push(eq(assets.stationId, scope.stationId));
-    if (scope.regionId && !stationId) conditions.push(eq(assets.regionId, scope.regionId));
+    // Validate requested station is within caller's scope
+    if (stationId) {
+      const [st] = await db
+        .select({ id: stations.id, regionId: stations.regionId })
+        .from(stations)
+        .where(eq(stations.id, stationId))
+        .limit(1);
+      if (!st) {
+        return NextResponse.json({ message: 'Selected station not found' }, { status: 404 });
+      }
+      if (!isInCallerScope(caller, { regionId: st.regionId, stationId: st.id })) {
+        return forbiddenResponse('Selected station is outside your assigned region/station scope');
+      }
+    }
+
+    const effectiveStationId = stationId || scope.stationId || null;
+
+    const conditions = [ne(assets.status, 'Obsolete'), ne(assets.status, 'Auctioned')];
+    if (effectiveStationId) conditions.push(eq(assets.stationId, effectiveStationId));
+    if (scope.regionId) conditions.push(eq(assets.regionId, scope.regionId));
     if (categoryId) conditions.push(eq(assets.categoryId, categoryId));
 
     const targetAssets = await db
@@ -122,15 +150,13 @@ export async function POST(req: NextRequest) {
     }
 
     const campaignId = await db.transaction(async (tx) => {
-      const [inserted] = await tx
-        .insert(auditCampaigns)
-        .values({
-          title,
-          stationId: stationId || null,
-          categoryId: categoryId || null,
-          status: 'Active',
-          createdByUserId: caller.sub,
-        });
+      const [inserted] = await tx.insert(auditCampaigns).values({
+        title,
+        stationId: effectiveStationId,
+        categoryId: categoryId || null,
+        status: 'Active',
+        createdByUserId: caller.sub,
+      });
 
       const newId = inserted.insertId;
       await tx.insert(auditCampaignItems).values(

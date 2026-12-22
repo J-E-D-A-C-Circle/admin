@@ -219,6 +219,10 @@ CREATE TABLE `assets` (
   `assigned_employee_id` int DEFAULT NULL,
   `status` enum('Active','Under_Maintenance','Damaged','Obsolete','Auctioned') NOT NULL DEFAULT 'Active',
   `acquisition_date` datetime NOT NULL,
+  `warranty_expiry` date DEFAULT NULL,
+  `insurance_expiry` date DEFAULT NULL,
+  `roadworthy_expiry` date DEFAULT NULL,
+  `calibration_due_date` date DEFAULT NULL,
   `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
   `updated_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
   `last_verification_date` datetime DEFAULT NULL,
@@ -233,7 +237,7 @@ CREATE TABLE `assets` (
 
 LOCK TABLES `assets` WRITE;
 /*!40000 ALTER TABLE `assets` DISABLE KEYS */;
-INSERT INTO `assets` VALUES ('DVLA-ELE-000001','150kVA Cummins Generator',4,13,'Cummins','C150D5','SN-CUMM-77332',NULL,NULL,NULL,NULL,1,1,8,NULL,NULL,'Active','2023-11-20 00:00:00','2026-10-27 11:42:07','2026-10-27 11:42:07','2026-01-10 00:00:00'),('DVLA-FUR-000001','Ergonomic Mesh Chair',2,7,'Orthofit','Task-X','SN-ORTO-00192',NULL,NULL,NULL,NULL,2,6,3,NULL,3,'Active','2025-03-10 00:00:00','2026-10-27 11:42:07','2026-10-27 11:42:07','2026-05-15 00:00:00'),('DVLA-IT-000001','HP ProBook 450 G8',1,1,'HP','ProBook 450 G8','5CD12345XYZ',NULL,NULL,NULL,NULL,1,1,5,NULL,2,'Active','2025-01-15 00:00:00','2026-10-27 11:42:07','2026-10-27 11:42:07','2026-04-10 00:00:00'),('DVLA-IT-000002','Cisco Catalyst 2960-L',1,5,'Cisco','2960-L 24-Port','SN-CSCO-998877',NULL,NULL,NULL,NULL,1,1,5,NULL,NULL,'Active','2025-01-15 00:00:00','2026-10-27 11:42:07','2026-10-27 11:42:07','2026-04-10 00:00:00'),('DVLA-IT-000003','Dell OptiPlex 7090 Desktop',1,2,'Dell','OptiPlex 7090','SN-DELL-88371',NULL,NULL,NULL,NULL,1,2,1,NULL,NULL,'Damaged','2025-02-10 00:00:00','2026-10-27 11:42:07','2026-10-27 11:42:07','2026-05-22 00:00:00'),('DVLA-IT-000004','Lenovo ThinkPad X1 Carbon',1,1,'Lenovo','X1 Carbon Gen 9','SN-LEN-9922881',NULL,NULL,NULL,NULL,1,1,7,NULL,NULL,'Obsolete','2025-05-15 00:00:00','2026-10-27 11:42:07','2026-10-27 11:42:07','2026-04-12 00:00:00'),('DVLA-SEC-000001','Hikvision IP Dome Camera',5,16,'Hikvision','DS-2CD2143G0','SN-HIK-554422',NULL,NULL,NULL,NULL,1,2,1,NULL,NULL,'Under_Maintenance','2025-07-15 00:00:00','2026-10-27 11:42:07','2026-10-27 11:42:07','2026-05-20 00:00:00'),('DVLA-VEH-000001','Toyota Hilux Double Cabin',3,10,'Toyota','Hilux 2.4L D-4D','ENG-TOY-8849201',NULL,NULL,NULL,NULL,4,11,8,NULL,4,'Active','2024-06-01 00:00:00','2026-10-27 11:42:07','2026-10-27 11:42:07','2026-03-20 00:00:00');
+INSERT INTO `assets` (`asset_id`,`name`,`category_id`,`subcategory_id`,`brand`,`model`,`serial_number`,`license_plate`,`engine_number`,`purchase_value`,`description`,`region_id`,`station_id`,`department_id`,`sub_location`,`assigned_employee_id`,`status`,`acquisition_date`,`created_at`,`updated_at`,`last_verification_date`) VALUES ('DVLA-ELE-000001','150kVA Cummins Generator',4,13,'Cummins','C150D5','SN-CUMM-77332',NULL,NULL,NULL,NULL,1,1,8,NULL,NULL,'Active','2023-11-20 00:00:00','2026-10-27 11:42:07','2026-10-27 11:42:07','2026-01-10 00:00:00'),('DVLA-FUR-000001','Ergonomic Mesh Chair',2,7,'Orthofit','Task-X','SN-ORTO-00192',NULL,NULL,NULL,NULL,2,6,3,NULL,3,'Active','2025-03-10 00:00:00','2026-10-27 11:42:07','2026-10-27 11:42:07','2026-05-15 00:00:00'),('DVLA-IT-000001','HP ProBook 450 G8',1,1,'HP','ProBook 450 G8','5CD12345XYZ',NULL,NULL,NULL,NULL,1,1,5,NULL,2,'Active','2025-01-15 00:00:00','2026-10-27 11:42:07','2026-10-27 11:42:07','2026-04-10 00:00:00'),('DVLA-IT-000002','Cisco Catalyst 2960-L',1,5,'Cisco','2960-L 24-Port','SN-CSCO-998877',NULL,NULL,NULL,NULL,1,1,5,NULL,NULL,'Active','2025-01-15 00:00:00','2026-10-27 11:42:07','2026-10-27 11:42:07','2026-04-10 00:00:00'),('DVLA-IT-000003','Dell OptiPlex 7090 Desktop',1,2,'Dell','OptiPlex 7090','SN-DELL-88371',NULL,NULL,NULL,NULL,1,2,1,NULL,NULL,'Damaged','2025-02-10 00:00:00','2026-10-27 11:42:07','2026-10-27 11:42:07','2026-05-22 00:00:00'),('DVLA-IT-000004','Lenovo ThinkPad X1 Carbon',1,1,'Lenovo','X1 Carbon Gen 9','SN-LEN-9922881',NULL,NULL,NULL,NULL,1,1,7,NULL,NULL,'Obsolete','2025-05-15 00:00:00','2026-10-27 11:42:07','2026-10-27 11:42:07','2026-04-12 00:00:00'),('DVLA-SEC-000001','Hikvision IP Dome Camera',5,16,'Hikvision','DS-2CD2143G0','SN-HIK-554422',NULL,NULL,NULL,NULL,1,2,1,NULL,NULL,'Under_Maintenance','2025-07-15 00:00:00','2026-10-27 11:42:07','2026-10-27 11:42:07','2026-05-20 00:00:00'),('DVLA-VEH-000001','Toyota Hilux Double Cabin',3,10,'Toyota','Hilux 2.4L D-4D','ENG-TOY-8849201',NULL,NULL,NULL,NULL,4,11,8,NULL,4,'Active','2024-06-01 00:00:00','2026-10-27 11:42:07','2026-10-27 11:42:07','2026-03-20 00:00:00');
 /*!40000 ALTER TABLE `assets` ENABLE KEYS */;
 UNLOCK TABLES;
 
@@ -362,6 +366,8 @@ CREATE TABLE `maintenance_schedules` (
   `service_date` datetime NOT NULL,
   `next_service_due_date` datetime DEFAULT NULL,
   `odometer_reading` int DEFAULT NULL,
+  `vendor_name` varchar(150) DEFAULT NULL,
+  `repair_cost_ghs` decimal(14,2) DEFAULT NULL,
   `service_notes` text,
   `recorded_by_user_id` int NOT NULL,
   `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -387,7 +393,7 @@ DROP TABLE IF EXISTS `notifications`;
 /*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE `notifications` (
   `id` int NOT NULL AUTO_INCREMENT,
-  `type` enum('NewAsset','AssetUpdated','AssetMissing','AssetTransferred','VerificationDue','VerificationOverdue') NOT NULL,
+  `type` enum('NewAsset','AssetUpdated','AssetMissing','AssetTransferred','VerificationDue','VerificationOverdue','ComplianceExpiring') NOT NULL,
   `message` text NOT NULL,
   `asset_id` varchar(50) DEFAULT NULL,
   `is_read` tinyint(1) NOT NULL DEFAULT '0',
@@ -395,6 +401,20 @@ CREATE TABLE `notifications` (
   PRIMARY KEY (`id`)
 ) ENGINE=InnoDB AUTO_INCREMENT=4 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
+
+--
+-- Table structure for table `notification_reads`
+--
+
+DROP TABLE IF EXISTS `notification_reads`;
+CREATE TABLE `notification_reads` (
+  `notification_id` int NOT NULL,
+  `user_id` int NOT NULL,
+  `read_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`notification_id`,`user_id`),
+  CONSTRAINT `fk_notif_reads_notif` FOREIGN KEY (`notification_id`) REFERENCES `notifications` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `fk_notif_reads_user` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
 --
 -- Dumping data for table `notifications`

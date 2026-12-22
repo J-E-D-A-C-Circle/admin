@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { verifyAuth, unauthorizedResponse } from '@/lib/auth-helper';
+import { verifyAuth, unauthorizedResponse, forbiddenResponse } from '@/lib/auth-helper';
 import fs from 'fs';
 import path from 'path';
 
@@ -36,8 +36,11 @@ function hasValidMagicBytes(buf: Buffer, mime: string): boolean {
 
 export async function POST(req: NextRequest) {
   try {
-    const caller = verifyAuth(req);
+    const caller = await verifyAuth(req);
     if (!caller) return unauthorizedResponse();
+    if (caller.role !== 'Super Admin' && caller.role !== 'Asset Officer') {
+      return forbiddenResponse('Only Super Admins and Asset Officers can upload files');
+    }
 
     const formData = await req.formData();
     const file = formData.get('file') as File | null;
@@ -69,7 +72,8 @@ export async function POST(req: NextRequest) {
     const rawFolder = formData.get('folder');
     const folder = rawFolder === 'assets' ? 'assets' : 'verifications';
     const filename = `${Date.now()}-${Math.round(Math.random() * 1e9)}${ext}`;
-    const uploadDir = path.join(process.cwd(), 'public', 'uploads', folder);
+    const uploadsBase = process.env.UPLOAD_DIR || path.join(process.cwd(), 'uploads');
+    const uploadDir = path.join(uploadsBase, folder);
     if (!fs.existsSync(uploadDir)) {
       fs.mkdirSync(uploadDir, { recursive: true });
     }

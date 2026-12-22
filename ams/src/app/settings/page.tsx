@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { api } from '@/lib/api';
 import {
   User,
@@ -46,6 +46,9 @@ type UserProfile = {
   createdAt: string;
 };
 
+const isStrongPassword = (pw: string) => pw.length >= 8 && /[A-Za-z]/.test(pw) && /\d/.test(pw);
+const PASSWORD_POLICY_MSG = 'Password must be at least 8 characters and include at least one letter and one number.';
+
 export default function SettingsPage() {
   const [activeTab, setActiveTab] = useState<'profile' | 'users'>('profile');
   const [currentUser, setCurrentUser] = useState<any>(null);
@@ -55,11 +58,14 @@ export default function SettingsPage() {
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
+  const [profileError, setProfileError] = useState('');
+  const [profileSuccess, setProfileSuccess] = useState('');
 
   // Reset password modal state
   const [resetTarget, setResetTarget] = useState<UserProfile | null>(null);
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
+  const [resetError, setResetError] = useState('');
   const [resetting, setResetting] = useState(false);
 
   // Edit user modal state
@@ -73,6 +79,7 @@ export default function SettingsPage() {
     stationId: '',
     password: '',
   });
+  const [editError, setEditError] = useState('');
   const [savingEdit, setSavingEdit] = useState(false);
 
   // Self-service password change state
@@ -94,7 +101,30 @@ export default function SettingsPage() {
     stationId: '',
   });
 
-  const [filteredStations, setFilteredStations] = useState<any[]>([]);
+  const filteredStations = useMemo(() => {
+    if (!form.regionId || !lookups.stations) return [];
+    return lookups.stations.filter((s: any) => s.regionId === parseInt(form.regionId, 10));
+  }, [form.regionId, lookups.stations]);
+
+  const resolvedRegionName = useMemo(() => {
+    if (!currentUser) return null;
+    if (currentUser.regionName || currentUser.region) return currentUser.regionName || currentUser.region;
+    if (currentUser.regionId && lookups.regions) {
+      return lookups.regions.find((r: any) => Number(r.id) === Number(currentUser.regionId))?.name || null;
+    }
+    return null;
+  }, [currentUser, lookups.regions]);
+
+  const resolvedStationName = useMemo(() => {
+    if (!currentUser) return null;
+    if (currentUser.stationName || currentUser.station) return currentUser.stationName || currentUser.station;
+    if (currentUser.stationId && lookups.stations) {
+      return lookups.stations.find((s: any) => Number(s.id) === Number(currentUser.stationId))?.name || null;
+    }
+    return null;
+  }, [currentUser, lookups.stations]);
+
+  const currentUserId = currentUser?.userId ?? currentUser?.id;
 
   useEffect(() => {
     // Get logged-in user profile from client-side stored payload or local storage
@@ -118,15 +148,6 @@ export default function SettingsPage() {
     }
   }, [activeTab, currentUser]);
 
-  useEffect(() => {
-    if (form.regionId && lookups.stations) {
-      setFilteredStations(lookups.stations.filter((s: any) => s.regionId === parseInt(form.regionId)));
-      setForm((p) => ({ ...p, stationId: '' }));
-    } else {
-      setFilteredStations([]);
-    }
-  }, [form.regionId, lookups.stations]);
-
   const fetchUsers = async () => {
     setLoadingUsers(true);
     try {
@@ -143,6 +164,14 @@ export default function SettingsPage() {
     e.preventDefault();
     setErrorMsg('');
     setSuccessMsg('');
+    if (!isStrongPassword(form.password)) {
+      setErrorMsg(PASSWORD_POLICY_MSG);
+      return;
+    }
+    if (!form.roleId) {
+      setErrorMsg('Please select a role for the new user.');
+      return;
+    }
     setSubmitting(true);
 
     try {
@@ -246,16 +275,22 @@ export default function SettingsPage() {
                     {currentUser.role}
                   </span>
                 </div>
-                {currentUser.region && (
+                {resolvedRegionName && (
                   <div>
                     <span className="block text-xs text-slate-500 uppercase font-semibold">Assigned Region</span>
-                    <span className="text-sm font-medium text-slate-200">{currentUser.region}</span>
+                    <span className="text-sm font-medium text-slate-200">{resolvedRegionName}</span>
                   </div>
                 )}
-                {currentUser.station && (
+                {resolvedStationName && (
                   <div>
                     <span className="block text-xs text-slate-500 uppercase font-semibold">Assigned Station</span>
-                    <span className="text-sm font-medium text-slate-200">{currentUser.station}</span>
+                    <span className="text-sm font-medium text-slate-200">{resolvedStationName}</span>
+                  </div>
+                )}
+                {!resolvedRegionName && !resolvedStationName && (
+                  <div>
+                    <span className="block text-xs text-slate-500 uppercase font-semibold">Access Scope</span>
+                    <span className="text-sm font-medium text-emerald-400">National Scope (All Regions &amp; Stations)</span>
                   </div>
                 )}
               </div>
@@ -263,15 +298,15 @@ export default function SettingsPage() {
 
             {isSuperAdmin && (
               <div className="border-t border-slate-800 pt-6 space-y-3">
-                <h3 className="text-sm font-semibold text-white">System Data Settings</h3>
+                <h3 className="text-sm font-semibold text-white">Content Management System (CMS)</h3>
                 <p className="text-xs text-slate-400 leading-relaxed">
-                  Manage drop-down lists used in asset forms (Regions, Stations, Departments, Categories, and Subcategories).
+                  Manage master lists across the platform (Categories, Subcategories, Regions, Stations, Departments, and Employee Registry).
                 </p>
                 <Link
                   href="/settings/lookups"
                   className="inline-flex items-center px-4 py-2 bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold text-xs rounded-lg transition-colors"
                 >
-                  Configure Dropdown Options &rarr;
+                  Open CMS &rarr;
                 </Link>
               </div>
             )}
@@ -282,17 +317,31 @@ export default function SettingsPage() {
                 <KeyRound className="w-4 h-4 text-amber-400" />
                 <h3 className="text-sm font-semibold text-white">Change My Password</h3>
               </div>
+
+              {profileError && (
+                <div className="flex items-start space-x-2 p-3 bg-red-950/40 border border-red-900/50 text-red-200 rounded-lg text-xs">
+                  <AlertCircle className="w-4 h-4 flex-shrink-0 mt-0.5 text-red-400" />
+                  <span>{profileError}</span>
+                </div>
+              )}
+              {profileSuccess && (
+                <div className="flex items-center space-x-2 p-3 bg-emerald-950/40 border border-emerald-900/50 text-emerald-200 rounded-lg text-xs">
+                  <CheckCircle2 className="w-4 h-4 flex-shrink-0 text-emerald-400" />
+                  <span>{profileSuccess}</span>
+                </div>
+              )}
+
               <form
                 onSubmit={async (e) => {
                   e.preventDefault();
-                  setErrorMsg('');
-                  setSuccessMsg('');
-                  if (selfPwForm.newPassword.length < 8) {
-                    setErrorMsg('New password must be at least 8 characters and include a letter and number.');
+                  setProfileError('');
+                  setProfileSuccess('');
+                  if (!isStrongPassword(selfPwForm.newPassword)) {
+                    setProfileError(PASSWORD_POLICY_MSG);
                     return;
                   }
                   if (selfPwForm.newPassword !== selfPwForm.confirmPassword) {
-                    setErrorMsg('New passwords do not match.');
+                    setProfileError('New passwords do not match.');
                     return;
                   }
                   setSavingSelfPw(true);
@@ -301,10 +350,10 @@ export default function SettingsPage() {
                       currentPassword: selfPwForm.currentPassword,
                       newPassword: selfPwForm.newPassword,
                     });
-                    setSuccessMsg(res.message);
+                    setProfileSuccess(res.message || 'Password updated successfully.');
                     setSelfPwForm({ currentPassword: '', newPassword: '', confirmPassword: '' });
                   } catch (err: any) {
-                    setErrorMsg(err.message || 'Failed to update password');
+                    setProfileError(err.message || 'Failed to update password');
                   } finally {
                     setSavingSelfPw(false);
                   }
@@ -411,6 +460,8 @@ export default function SettingsPage() {
                 <input
                   type="password"
                   required
+                  minLength={8}
+                  placeholder="8+ chars, letter & number"
                   value={form.password}
                   onChange={(e) => setForm((p) => ({ ...p, password: e.target.value }))}
                   className={inputClass}
@@ -531,7 +582,7 @@ export default function SettingsPage() {
                   </thead>
                   <tbody>
                     {usersList.map((user) => (
-                      <tr key={user.id} className="border-t border-slate-800/60 hover:bg-slate-850">
+                      <tr key={user.id} className="border-t border-slate-800/60 hover:bg-slate-800/50">
                         <td className="px-4 py-3">
                           <div className="font-semibold text-slate-200">{user.name}</div>
                           <div className="text-slate-500 font-mono text-[10px]">{user.username}</div>
@@ -548,8 +599,8 @@ export default function SettingsPage() {
                             {user.isActive === false ? 'Disabled' : 'Active'}
                           </span>
                         </td>
-                        <td className="px-4 py-3 text-slate-350">
-                          {user.stationName || user.station || user.regionName || user.region || <span className="text-slate-550 italic">National Scope</span>}
+                        <td className="px-4 py-3 text-slate-300">
+                          {user.stationName || user.station || user.regionName || user.region || <span className="text-slate-500 italic">National Scope</span>}
                         </td>
                         <td className="px-4 py-3 text-slate-400">{user.email}</td>
                         <td className="px-4 py-3 text-right">
@@ -567,6 +618,7 @@ export default function SettingsPage() {
                                   stationId: user.stationId ? String(user.stationId) : '',
                                   password: '',
                                 });
+                                setEditError('');
                                 setErrorMsg('');
                               }}
                               className="inline-flex items-center space-x-1 px-2.5 py-1 rounded-md bg-sky-500/10 hover:bg-sky-500 text-sky-400 hover:text-slate-950 border border-sky-500/30 text-[11px] font-semibold transition-colors"
@@ -580,6 +632,7 @@ export default function SettingsPage() {
                                 setResetTarget(user);
                                 setNewPassword('');
                                 setConfirmPassword('');
+                                setResetError('');
                                 setErrorMsg('');
                               }}
                               className="inline-flex items-center space-x-1 px-2.5 py-1 rounded-md bg-amber-500/10 hover:bg-amber-500 text-amber-400 hover:text-slate-950 border border-amber-500/30 text-[11px] font-semibold transition-colors"
@@ -587,7 +640,7 @@ export default function SettingsPage() {
                               <KeyRound className="w-3 h-3" />
                               <span>Reset Password</span>
                             </button>
-                            {currentUser?.id !== user.id && (
+                            {Number(currentUserId) !== Number(user.id) && (
                               <button
                                 type="button"
                                 onClick={async () => {
@@ -611,7 +664,7 @@ export default function SettingsPage() {
                                 {user.isActive === false ? 'Enable' : 'Disable'}
                               </button>
                             )}
-                            {currentUser?.id !== user.id && (
+                            {Number(currentUserId) !== Number(user.id) && (
                               <button
                                 type="button"
                                 onClick={() => {
@@ -661,13 +714,13 @@ export default function SettingsPage() {
             <form
               onSubmit={async (e) => {
                 e.preventDefault();
-                setErrorMsg('');
-                if (newPassword.length < 6) {
-                  setErrorMsg('Password must be at least 6 characters.');
+                setResetError('');
+                if (!isStrongPassword(newPassword)) {
+                  setResetError(PASSWORD_POLICY_MSG);
                   return;
                 }
                 if (newPassword !== confirmPassword) {
-                  setErrorMsg('Passwords do not match.');
+                  setResetError('Passwords do not match.');
                   return;
                 }
                 setResetting(true);
@@ -677,14 +730,21 @@ export default function SettingsPage() {
                   setResetTarget(null);
                   setNewPassword('');
                   setConfirmPassword('');
+                  setResetError('');
                 } catch (err: any) {
-                  setErrorMsg(err.message || 'Failed to reset password');
+                  setResetError(err.message || 'Failed to reset password');
                 } finally {
                   setResetting(false);
                 }
               }}
               className="p-5 space-y-4"
             >
+              {resetError && (
+                <div className="flex items-start space-x-2 p-3 bg-red-950/40 border border-red-900/50 text-red-200 rounded-lg text-xs">
+                  <AlertCircle className="w-4 h-4 flex-shrink-0 mt-0.5 text-red-400" />
+                  <span>{resetError}</span>
+                </div>
+              )}
               <div>
                 <label className="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-1.5">
                   New Password *
@@ -692,10 +752,10 @@ export default function SettingsPage() {
                 <input
                   type="password"
                   required
-                  minLength={6}
+                  minLength={8}
                   value={newPassword}
                   onChange={(e) => setNewPassword(e.target.value)}
-                  placeholder="Minimum 6 characters"
+                  placeholder="8+ chars, letter & number"
                   className="w-full px-3 py-2.5 bg-slate-950 border border-slate-800 focus:border-amber-500 rounded-lg text-slate-200 text-sm focus:outline-none"
                 />
               </div>
@@ -706,7 +766,7 @@ export default function SettingsPage() {
                 <input
                   type="password"
                   required
-                  minLength={6}
+                  minLength={8}
                   value={confirmPassword}
                   onChange={(e) => setConfirmPassword(e.target.value)}
                   placeholder="Re-enter new password"
@@ -759,9 +819,9 @@ export default function SettingsPage() {
             <form
               onSubmit={async (e) => {
                 e.preventDefault();
-                setErrorMsg('');
-                if (editForm.password && editForm.password.length < 6) {
-                  setErrorMsg('New password must be at least 6 characters.');
+                setEditError('');
+                if (editForm.password && !isStrongPassword(editForm.password)) {
+                  setEditError(PASSWORD_POLICY_MSG);
                   return;
                 }
                 setSavingEdit(true);
@@ -779,16 +839,23 @@ export default function SettingsPage() {
                   const res = await api.updateUser(editTarget.id, payload);
                   setSuccessMsg(res.message);
                   setEditTarget(null);
+                  setEditError('');
                   const updated = await api.getUsers();
                   setUsersList(updated);
                 } catch (err: any) {
-                  setErrorMsg(err.message || 'Failed to update user account');
+                  setEditError(err.message || 'Failed to update user account');
                 } finally {
                   setSavingEdit(false);
                 }
               }}
               className="p-5 space-y-4"
             >
+              {editError && (
+                <div className="flex items-start space-x-2 p-3 bg-red-950/40 border border-red-900/50 text-red-200 rounded-lg text-xs">
+                  <AlertCircle className="w-4 h-4 flex-shrink-0 mt-0.5 text-red-400" />
+                  <span>{editError}</span>
+                </div>
+              )}
               <div className="grid grid-cols-2 gap-4">
                 <div>
                   <label className="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-1.5">
@@ -907,10 +974,10 @@ export default function SettingsPage() {
                 </label>
                 <input
                   type="password"
-                  minLength={6}
+                  minLength={8}
                   value={editForm.password}
                   onChange={(e) => setEditForm((p) => ({ ...p, password: e.target.value }))}
-                  placeholder="Enter new password only if changing"
+                  placeholder="8+ chars, letter & number (leave blank to keep current)"
                   className="w-full px-3 py-2 bg-slate-950 border border-slate-800 focus:border-sky-500 rounded-lg text-slate-200 text-sm focus:outline-none"
                 />
               </div>

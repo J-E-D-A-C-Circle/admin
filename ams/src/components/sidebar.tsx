@@ -70,7 +70,7 @@ const NAV_GROUPS: NavGroup[] = [
   {
     group: 'Administration',
     items: [
-      { name: 'Authority Settings', href: '/settings', icon: Settings, roles: ['Super Admin'] },
+      { name: 'Authority Settings', href: '/settings', icon: Settings },
       { name: 'CMS', href: '/settings/lookups', icon: Layers, roles: ['Super Admin'] },
     ],
   },
@@ -87,11 +87,13 @@ export default function Sidebar({
   const [collapsed, setCollapsed] = useState(false);
   const [userRole, setUserRole] = useState<string>('');
   const [userName, setUserName] = useState<string>('');
-  const [portalUrl, setPortalUrl] = useState('http://localhost:3000');
+  const [portalUrl, setPortalUrl] = useState(
+    process.env.NEXT_PUBLIC_PORTAL_URL || 'http://localhost:3000'
+  );
 
   useEffect(() => {
-    if (typeof window !== 'undefined' && window.location.hostname) {
-      setPortalUrl(`http://${window.location.hostname}:3000`);
+    if (!process.env.NEXT_PUBLIC_PORTAL_URL && typeof window !== 'undefined' && window.location.hostname) {
+      setPortalUrl(`${window.location.protocol}//${window.location.hostname}:3000`);
     }
     const u = localStorage.getItem('dams_user');
     if (u) {

@@ -411,9 +411,9 @@ export default function CmsView({ onDataChanged }: CmsViewProps) {
           </div>
 
           {activeTab === 'offices' && (
-            <div className="flex flex-wrap items-center gap-2.5">
+            <div className="flex flex-wrap items-center gap-2.5 w-full md:w-auto">
               <Select value={regionFilter} onValueChange={setRegionFilter}>
-                <SelectTrigger className="w-[185px] h-9 text-xs font-medium rounded-full">
+                <SelectTrigger className="w-full sm:w-[185px] h-9 text-xs font-medium rounded-full">
                   <SelectValue placeholder="All Regions" />
                 </SelectTrigger>
                 <SelectContent>
@@ -427,7 +427,7 @@ export default function CmsView({ onDataChanged }: CmsViewProps) {
               </Select>
 
               <Select value={complianceFilter} onValueChange={setComplianceFilter}>
-                <SelectTrigger className="w-[195px] h-9 text-xs font-medium rounded-full">
+                <SelectTrigger className="w-full sm:w-[195px] h-9 text-xs font-medium rounded-full">
                   <SelectValue placeholder="All Compliance States" />
                 </SelectTrigger>
                 <SelectContent>
@@ -442,7 +442,7 @@ export default function CmsView({ onDataChanged }: CmsViewProps) {
 
           {activeTab === 'departments' && (
             <Select value={deptStationFilter} onValueChange={setDeptStationFilter}>
-              <SelectTrigger className="w-[220px] h-9 text-xs font-medium rounded-full">
+              <SelectTrigger className="w-full sm:w-[220px] h-9 text-xs font-medium rounded-full">
                 <SelectValue placeholder="All Offices" />
               </SelectTrigger>
               <SelectContent>

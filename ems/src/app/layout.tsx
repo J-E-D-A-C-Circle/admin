@@ -7,6 +7,11 @@ import EmsAuthGuard from '@/components/ems/EmsAuthGuard';
 export const metadata: Metadata = {
   title: 'DVLA & Ghana Post EMS Tracking & Expenditure Control System',
   description: 'Centralized Postal Dispatch Monitoring, Voucher Verification, and Monthly Return Management for DVLA',
+  icons: {
+    icon: '/logo.png',
+    shortcut: '/logo.png',
+    apple: '/logo.png',
+  },
 };
 
 const THEME_INIT_SCRIPT = `
@@ -33,6 +38,9 @@ export default function RootLayout({
     <html lang="en" suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
+        <link rel="icon" href="/logo.png" type="image/png" sizes="any" />
+        <link rel="shortcut icon" href="/logo.png" type="image/png" />
+        <link rel="apple-touch-icon" href="/logo.png" />
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
         <link

@@ -3,12 +3,17 @@ import bcrypt from 'bcryptjs';
 import { z } from 'zod';
 import { db } from '@/db';
 import { users } from '@/db/schema';
-import { verifyAuth, forbiddenResponse, unauthorizedResponse } from '@/lib/auth-helper';
+import {
+  verifyAuth,
+  passwordPolicySchema,
+  forbiddenResponse,
+  unauthorizedResponse,
+} from '@/lib/auth-helper';
 import { logAudit } from '@/lib/audit-helper';
 
 const registerSchema = z.object({
-  username: z.string().min(3),
-  password: z.string().min(6),
+  username: z.string().min(3, 'Username must be at least 3 characters'),
+  password: passwordPolicySchema,
   name: z.string().min(1),
   email: z.string().email(),
   roleId: z.number().int().positive(),
@@ -18,18 +23,20 @@ const registerSchema = z.object({
 
 export async function POST(req: NextRequest) {
   try {
-    const caller = verifyAuth(req);
+    const caller = await verifyAuth(req);
     if (!caller) return unauthorizedResponse();
     if (caller.role !== 'Super Admin') return forbiddenResponse('Only Super Admins can register new users');
 
     const body = await req.json();
     const parsed = registerSchema.safeParse(body);
     if (!parsed.success) {
-      return NextResponse.json({ message: 'Validation failed', errors: parsed.error.errors }, { status: 400 });
+      return NextResponse.json(
+        { message: parsed.error.errors[0]?.message || 'Validation failed', errors: parsed.error.errors },
+        { status: 400 }
+      );
     }
 
     const { username, password, name, email, roleId, regionId, stationId } = parsed.data;
-
     const passwordHash = await bcrypt.hash(password, 12);
 
     try {
@@ -46,7 +53,8 @@ export async function POST(req: NextRequest) {
       await logAudit('Created User', caller.sub, req, `User: ${username}`);
       return NextResponse.json({ id: inserted.insertId, username }, { status: 201 });
     } catch (dbErr: any) {
-      if (dbErr.code === 'ER_DUP_ENTRY') {
+      const code = dbErr?.code || dbErr?.cause?.code;
+      if (code === 'ER_DUP_ENTRY') {
         return NextResponse.json({ message: 'Username or email already exists' }, { status: 409 });
       }
       throw dbErr;

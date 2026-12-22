@@ -1,15 +1,27 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/db';
-import { assetHistory, users } from '@/db/schema';
+import { assets, assetHistory, users } from '@/db/schema';
 import { eq, desc } from 'drizzle-orm';
-import { verifyAuth, unauthorizedResponse } from '@/lib/auth-helper';
+import { verifyAuth, isInCallerScope, unauthorizedResponse, forbiddenResponse } from '@/lib/auth-helper';
 
 export async function GET(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const caller = verifyAuth(req);
+    const caller = await verifyAuth(req);
     if (!caller) return unauthorizedResponse();
 
     const { id: assetId } = await params;
+
+    const [asset] = await db
+      .select({ assetId: assets.assetId, regionId: assets.regionId, stationId: assets.stationId })
+      .from(assets)
+      .where(eq(assets.assetId, assetId))
+      .limit(1);
+    if (!asset) {
+      return NextResponse.json({ message: 'Asset not found' }, { status: 404 });
+    }
+    if (!isInCallerScope(caller, asset)) {
+      return forbiddenResponse('Asset is outside your assigned region/station scope');
+    }
 
     const history = await db
       .select({

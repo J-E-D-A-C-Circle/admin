@@ -11,7 +11,7 @@ export async function GET(
 ) {
   try {
     await ensureSchema();
-    const caller = verifyAuth(req);
+    const caller = await verifyAuth(req);
     if (!caller) return unauthorizedResponse();
 
     const { id } = await params;
@@ -56,7 +56,9 @@ export async function GET(
       .leftJoin(stations, eq(assets.stationId, stations.id))
       .where(eq(assets.assignedEmployeeId, empRowId));
 
-    const activeCount = heldAssets.filter((a) => a.status !== 'Obsolete').length;
+    const activeCount = heldAssets.filter(
+      (a) => a.status !== 'Obsolete' && a.status !== 'Auctioned'
+    ).length;
     const totalValue = heldAssets.reduce((sum, a) => sum + (parseFloat(a.purchaseValue || '0') || 0), 0);
 
     return NextResponse.json({

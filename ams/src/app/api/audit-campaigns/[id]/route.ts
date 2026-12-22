@@ -11,7 +11,12 @@ import {
   users,
 } from '@/db/schema';
 import { eq, and } from 'drizzle-orm';
-import { verifyAuth, unauthorizedResponse } from '@/lib/auth-helper';
+import {
+  verifyAuth,
+  isInCallerScope,
+  unauthorizedResponse,
+  forbiddenResponse,
+} from '@/lib/auth-helper';
 import { logAudit } from '@/lib/audit-helper';
 import { ensureSchema } from '@/lib/ensureSchema';
 
@@ -34,7 +39,7 @@ export async function GET(
 ) {
   try {
     await ensureSchema();
-    const caller = verifyAuth(req);
+    const caller = await verifyAuth(req);
     if (!caller) return unauthorizedResponse();
 
     const { id } = await params;
@@ -48,6 +53,7 @@ export async function GET(
         id: auditCampaigns.id,
         title: auditCampaigns.title,
         stationId: auditCampaigns.stationId,
+        stationRegionId: stations.regionId,
         stationName: stations.name,
         categoryId: auditCampaigns.categoryId,
         categoryName: assetCategories.name,
@@ -63,6 +69,13 @@ export async function GET(
 
     if (!campaign) {
       return NextResponse.json({ message: 'Audit campaign not found' }, { status: 404 });
+    }
+
+    if (
+      campaign.stationId &&
+      !isInCallerScope(caller, { regionId: campaign.stationRegionId, stationId: campaign.stationId })
+    ) {
+      return forbiddenResponse('Audit campaign is outside your assigned region/station scope');
     }
 
     const items = await db
@@ -100,8 +113,11 @@ export async function PATCH(
 ) {
   try {
     await ensureSchema();
-    const caller = verifyAuth(req);
+    const caller = await verifyAuth(req);
     if (!caller) return unauthorizedResponse();
+    if (caller.role !== 'Super Admin' && caller.role !== 'Asset Officer') {
+      return forbiddenResponse('Only Super Admins and Asset Officers can update audit campaigns');
+    }
 
     const { id } = await params;
     const campaignId = Number.parseInt(id, 10);
@@ -110,13 +126,26 @@ export async function PATCH(
     }
 
     const [campaign] = await db
-      .select()
+      .select({
+        id: auditCampaigns.id,
+        title: auditCampaigns.title,
+        stationId: auditCampaigns.stationId,
+        stationRegionId: stations.regionId,
+        status: auditCampaigns.status,
+      })
       .from(auditCampaigns)
+      .leftJoin(stations, eq(auditCampaigns.stationId, stations.id))
       .where(eq(auditCampaigns.id, campaignId))
       .limit(1);
 
     if (!campaign) {
       return NextResponse.json({ message: 'Audit campaign not found' }, { status: 404 });
+    }
+    if (
+      campaign.stationId &&
+      !isInCallerScope(caller, { regionId: campaign.stationRegionId, stationId: campaign.stationId })
+    ) {
+      return forbiddenResponse('Audit campaign is outside your assigned region/station scope');
     }
     if (campaign.status === 'Completed') {
       return NextResponse.json({ message: 'This audit campaign is already completed.' }, { status: 409 });
@@ -133,12 +162,7 @@ export async function PATCH(
       const [item] = await db
         .select()
         .from(auditCampaignItems)
-        .where(
-          and(
-            eq(auditCampaignItems.campaignId, campaignId),
-            eq(auditCampaignItems.assetId, assetId)
-          )
-        )
+        .where(and(eq(auditCampaignItems.campaignId, campaignId), eq(auditCampaignItems.assetId, assetId)))
         .limit(1);
 
       if (!item) {
@@ -148,7 +172,19 @@ export async function PATCH(
         );
       }
 
+      const [assetRow] = await db
+        .select({ regionId: assets.regionId, stationId: assets.stationId, status: assets.status })
+        .from(assets)
+        .where(eq(assets.assetId, assetId))
+        .limit(1);
+
+      if (assetRow && !isInCallerScope(caller, assetRow)) {
+        return forbiddenResponse('Asset is outside your assigned region/station scope');
+      }
+
       const now = new Date();
+      const canUpdateStatus = assetRow && assetRow.status !== 'Obsolete' && assetRow.status !== 'Auctioned';
+
       await db.transaction(async (tx) => {
         await tx
           .update(auditCampaignItems)
@@ -164,7 +200,7 @@ export async function PATCH(
           .update(assets)
           .set({
             lastVerificationDate: now,
-            ...(status === 'Damaged' ? { status } : {}),
+            ...(canUpdateStatus && status === 'Damaged' ? { status } : {}),
             updatedAt: now,
           })
           .where(eq(assets.assetId, assetId));
@@ -183,7 +219,6 @@ export async function PATCH(
     }
 
     if (parsed.data.action === 'complete') {
-      // Complete campaign
       const markMissing = Boolean(parsed.data.markRemainingMissing);
       const now = new Date();
       await db.transaction(async (tx) => {
@@ -197,10 +232,7 @@ export async function PATCH(
               notes: 'Unscanned at campaign close',
             })
             .where(
-              and(
-                eq(auditCampaignItems.campaignId, campaignId),
-                eq(auditCampaignItems.status, 'Pending')
-              )
+              and(eq(auditCampaignItems.campaignId, campaignId), eq(auditCampaignItems.status, 'Pending'))
             );
         }
 

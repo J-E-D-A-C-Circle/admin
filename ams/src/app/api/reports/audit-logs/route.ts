@@ -2,11 +2,11 @@ import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/db';
 import { auditLogs, users } from '@/db/schema';
 import { eq, and, or, like, desc, sql, count as countFn } from 'drizzle-orm';
-import { verifyAuth, unauthorizedResponse, forbiddenResponse } from '@/lib/auth-helper';
+import { verifyAuth, clampPagination, unauthorizedResponse, forbiddenResponse } from '@/lib/auth-helper';
 
 export async function GET(req: NextRequest) {
   try {
-    const caller = verifyAuth(req);
+    const caller = await verifyAuth(req);
     if (!caller) return unauthorizedResponse();
     if (caller.role !== 'Super Admin' && caller.role !== 'Auditor') {
       return forbiddenResponse('Access restricted to Super Admins and Auditors');
@@ -14,9 +14,7 @@ export async function GET(req: NextRequest) {
 
     const { searchParams } = new URL(req.url);
     const search = searchParams.get('search');
-    const page = parseInt(searchParams.get('page') || '1');
-    const limit = parseInt(searchParams.get('limit') || '100');
-    const offset = (page - 1) * limit;
+    const { page, limit, offset } = clampPagination(searchParams.get('page'), searchParams.get('limit'), 100, 500);
 
     const conditions = [];
     if (search) {

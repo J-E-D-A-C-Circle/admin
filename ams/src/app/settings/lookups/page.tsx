@@ -1,7 +1,9 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { api } from '@/lib/api';
+import { formatDate } from '@/lib/utils';
 import {
   List,
   Plus,
@@ -20,6 +22,10 @@ import {
   Users,
   Package,
   ExternalLink,
+  Printer,
+  ShieldCheck,
+  AlertTriangle,
+  FileCheck2,
 } from 'lucide-react';
 import Link from 'next/link';
 import {
@@ -102,7 +108,7 @@ export default function LookupsManagementPage() {
       setLookups(data);
       setEmployeesList(emps);
     } catch (err: any) {
-      setErrorMsg(err.message || 'Failed to load lookup data.');
+      setErrorMsg(err.message || 'Failed to load CMS data.');
     } finally {
       setLoading(false);
     }
@@ -158,7 +164,7 @@ export default function LookupsManagementPage() {
       // Reload lookup lists
       await loadData();
     } catch (err: any) {
-      const msg = err.message || 'Failed to create lookup entry.';
+      const msg = err.message || 'Failed to create CMS entry.';
       setErrorMsg(msg);
       toast.error(msg, 'Save Error');
     } finally {
@@ -198,7 +204,7 @@ export default function LookupsManagementPage() {
       setEditingId(null);
       await loadData();
     } catch (err: any) {
-      const msg = err.message || 'Failed to update lookup entry.';
+      const msg = err.message || 'Failed to update CMS entry.';
       setErrorMsg(msg);
       toast.error(msg, 'Update Error');
     } finally {
@@ -229,7 +235,7 @@ export default function LookupsManagementPage() {
       setDeleteTargetId(null);
       await loadData();
     } catch (err: any) {
-      const msg = err.message || 'Failed to delete lookup entry. It might be referenced by other records.';
+      const msg = err.message || 'Failed to delete CMS entry. It might be referenced by other records.';
       setErrorMsg(msg);
       toast.error(msg, 'Delete Failed');
       setDeleteTargetId(null);
@@ -245,18 +251,18 @@ export default function LookupsManagementPage() {
   const labelClass = 'block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-1.5';
 
   const tabs = [
-    { id: 'categories', label: 'Categories', icon: FolderTree, data: lookups.categories || [] },
-    { id: 'subcategories', label: 'Subcategories', icon: Layers, data: lookups.subcategories || [] },
-    { id: 'regions', label: 'Regions', icon: MapPin, data: lookups.regions || [] },
-    { id: 'stations', label: 'Stations', icon: Building2, data: lookups.stations || [] },
-    { id: 'departments', label: 'Departments', icon: Component, data: lookups.departments || [] },
-    { id: 'employees', label: 'Employees', icon: Users, data: employeesList || [] },
+    { id: 'categories', label: 'Categories', singular: 'Category', icon: FolderTree, data: lookups.categories || [] },
+    { id: 'subcategories', label: 'Subcategories', singular: 'Subcategory', icon: Layers, data: lookups.subcategories || [] },
+    { id: 'regions', label: 'Regions', singular: 'Region', icon: MapPin, data: lookups.regions || [] },
+    { id: 'stations', label: 'Stations', singular: 'Station', icon: Building2, data: lookups.stations || [] },
+    { id: 'departments', label: 'Departments', singular: 'Department', icon: Component, data: lookups.departments || [] },
+    { id: 'employees', label: 'Employees', singular: 'Employee', icon: Users, data: employeesList || [] },
   ];
 
   const currentTabInfo = tabs.find((t) => t.id === activeTab)!;
 
   return (
-    <div className="space-y-6 max-w-6xl mx-auto">
+    <div className={`space-y-6 max-w-6xl mx-auto ${custodyModalOpen ? 'print:hidden' : ''}`}>
       {/* Header */}
       <div className="flex items-center space-x-4">
         <Link
@@ -266,8 +272,8 @@ export default function LookupsManagementPage() {
           <ArrowLeft className="w-5 h-5" />
         </Link>
         <div>
-          <h1 className="text-3xl font-bold tracking-tight text-white">Dropdown Options</h1>
-          <p className="text-sm text-slate-400">Manage lookup lists and dropdown selection items dynamically</p>
+          <h1 className="text-3xl font-bold tracking-tight text-white">Content Management System (CMS)</h1>
+          <p className="text-sm text-slate-400">Manage DVLA categories, regions, stations, departments, and staff registry</p>
         </div>
       </div>
 
@@ -290,7 +296,7 @@ export default function LookupsManagementPage() {
             >
               <Icon className="w-4 h-4" />
               <span>{tab.label}</span>
-              <span className="ml-1.5 px-1.5 py-0.5 rounded-full text-[10px] bg-slate-850 text-slate-400 border border-slate-800/80">
+              <span className="ml-1.5 px-1.5 py-0.5 rounded-full text-[10px] bg-slate-800 text-slate-400 border border-slate-800/80">
                 {tab.data.length}
               </span>
             </button>
@@ -320,7 +326,7 @@ export default function LookupsManagementPage() {
           <div className="p-6 bg-slate-900 border border-slate-800 rounded-xl space-y-4 h-fit">
             <h2 className="text-base font-bold text-white flex items-center gap-1.5">
               <Plus className="w-5 h-5 text-amber-500" />
-              Add {currentTabInfo.label.slice(0, -1)}
+              Add {currentTabInfo.singular}
             </h2>
 
             <form onSubmit={handleCreate} className="space-y-4">
@@ -686,8 +692,8 @@ export default function LookupsManagementPage() {
                               <div className="space-y-1">
                                 <input
                                   type="text"
-                                  value={editPayload.name}
-                                  placeholder="Station Name"
+                                  value={editPayload.name || ''}
+                                  placeholder="Name"
                                   onChange={(e) => setEditPayload((p: any) => ({ ...p, name: e.target.value }))}
                                   className="px-2 py-1 bg-slate-950 border border-slate-800 rounded text-sm text-white focus:outline-none w-full"
                                 />
@@ -698,6 +704,24 @@ export default function LookupsManagementPage() {
                                     placeholder="Code (e.g. GAR-37)"
                                     onChange={(e) => setEditPayload((p: any) => ({ ...p, code: e.target.value.toUpperCase() }))}
                                     className="px-2 py-0.5 bg-slate-950 border border-slate-800 rounded text-xs text-white focus:outline-none w-full"
+                                  />
+                                )}
+                                {activeTab === 'subcategories' && (
+                                  <input
+                                    type="text"
+                                    value={editPayload.code || ''}
+                                    placeholder="Subcategory Code (e.g. LPT)"
+                                    onChange={(e) => setEditPayload((p: any) => ({ ...p, code: e.target.value.toUpperCase() }))}
+                                    className="px-2 py-0.5 bg-slate-950 border border-slate-800 rounded text-xs font-mono text-white focus:outline-none w-full"
+                                  />
+                                )}
+                                {activeTab === 'employees' && (
+                                  <input
+                                    type="text"
+                                    value={editPayload.employeeId || ''}
+                                    placeholder="Employee ID (e.g. EMP-009)"
+                                    onChange={(e) => setEditPayload((p: any) => ({ ...p, employeeId: e.target.value.toUpperCase() }))}
+                                    className="px-2 py-0.5 bg-slate-950 border border-slate-800 rounded text-xs font-mono text-white focus:outline-none w-full"
                                   />
                                 )}
                               </div>
@@ -737,6 +761,20 @@ export default function LookupsManagementPage() {
                                       onChange={(e) => setEditPayload((p: any) => ({ ...p, city: e.target.value }))}
                                       className="px-2 py-0.5 bg-slate-950 border border-slate-800 rounded text-xs text-white focus:outline-none w-full"
                                     />
+                                    <input
+                                      type="text"
+                                      placeholder="Physical Address"
+                                      value={editPayload.address || ''}
+                                      onChange={(e) => setEditPayload((p: any) => ({ ...p, address: e.target.value }))}
+                                      className="px-2 py-0.5 bg-slate-950 border border-slate-800 rounded text-xs text-white focus:outline-none w-full"
+                                    />
+                                    <input
+                                      type="text"
+                                      placeholder="Contact Phone"
+                                      value={editPayload.phone || ''}
+                                      onChange={(e) => setEditPayload((p: any) => ({ ...p, phone: e.target.value }))}
+                                      className="px-2 py-0.5 bg-slate-950 border border-slate-800 rounded text-xs text-white focus:outline-none w-full"
+                                    />
                                   </div>
                                 ) : activeTab === 'subcategories' ? (
                                   <Select
@@ -764,15 +802,28 @@ export default function LookupsManagementPage() {
                                       className="px-2 py-0.5 bg-slate-950 border border-slate-800 rounded text-xs text-white focus:outline-none w-full"
                                     />
                                     <Select
-                                      value={String(editPayload.stationId)}
+                                      value={String(editPayload.stationId || '')}
                                       onValueChange={(val) => setEditPayload((p: any) => ({ ...p, stationId: parseInt(val) }))}
                                     >
                                       <SelectTrigger className="h-7 py-0.5 px-2 rounded bg-slate-950 border-slate-800 text-xs text-white">
-                                        <SelectValue />
+                                        <SelectValue placeholder="Station" />
                                       </SelectTrigger>
                                       <SelectContent>
                                         {lookups.stations?.map((s: any) => (
                                           <SelectItem key={s.id} value={String(s.id)}>{s.name}</SelectItem>
+                                        ))}
+                                      </SelectContent>
+                                    </Select>
+                                    <Select
+                                      value={String(editPayload.departmentId || '')}
+                                      onValueChange={(val) => setEditPayload((p: any) => ({ ...p, departmentId: parseInt(val) }))}
+                                    >
+                                      <SelectTrigger className="h-7 py-0.5 px-2 rounded bg-slate-950 border-slate-800 text-xs text-white">
+                                        <SelectValue placeholder="Department" />
+                                      </SelectTrigger>
+                                      <SelectContent>
+                                        {lookups.departments?.map((d: any) => (
+                                          <SelectItem key={d.id} value={String(d.id)}>{d.name}</SelectItem>
                                         ))}
                                       </SelectContent>
                                     </Select>
@@ -799,8 +850,10 @@ export default function LookupsManagementPage() {
                                   {activeTab === 'employees' && item.departmentName && (
                                     <span className="text-[10px] text-slate-500">{item.departmentName}</span>
                                   )}
-                                  {activeTab === 'stations' && item.city && (
-                                    <span className="text-[10px] text-slate-500">{item.city}</span>
+                                  {activeTab === 'stations' && (item.city || item.phone) && (
+                                    <span className="text-[10px] text-slate-500 block">
+                                      {[item.city, item.phone].filter(Boolean).join(' • ')}
+                                    </span>
                                   )}
                                 </div>
                               )}
@@ -912,7 +965,7 @@ export default function LookupsManagementPage() {
             <div className="flex items-center justify-between p-5 border-b border-slate-800">
               <h3 className="text-base font-bold text-white flex items-center space-x-2">
                 <Trash2 className="w-4 h-4 text-red-400" />
-                <span>Delete Lookup Entry</span>
+                <span>Delete CMS Entry</span>
               </h3>
               <button
                 type="button"
@@ -924,7 +977,7 @@ export default function LookupsManagementPage() {
             </div>
             <div className="p-5 space-y-4">
               <p className="text-sm text-slate-300">
-                Are you sure you want to delete this entry? Items referencing this lookup might throw errors if deleted.
+                Are you sure you want to delete this CMS entry? Records referencing this entry may prevent deletion.
               </p>
               <div className="flex justify-end space-x-2 pt-2">
                 <button
@@ -949,110 +1002,283 @@ export default function LookupsManagementPage() {
         </div>
       )}
 
-      {/* Employee Custody & Staff Clearance Modal */}
-      {custodyModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
-          <div className="bg-slate-900 border border-slate-700 rounded-xl w-full max-w-2xl shadow-2xl overflow-hidden">
-            <div className="flex items-center justify-between p-5 border-b border-slate-800">
-              <div>
-                <h3 className="text-base font-bold text-white flex items-center space-x-2">
-                  <Package className="w-4 h-4 text-amber-400" />
-                  <span>Employee Asset Custody &amp; Staff Clearance</span>
-                </h3>
-                {custodyData?.employee && (
-                  <p className="text-xs text-slate-400 mt-0.5">
-                    {custodyData.employee.name} ({custodyData.employee.employeeId}) •{' '}
-                    {custodyData.employee.position} — {custodyData.employee.stationName}
-                  </p>
-                )}
-              </div>
-              <button
-                type="button"
-                onClick={() => setCustodyModalOpen(false)}
-                className="text-slate-400 hover:text-white"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <div className="p-5 space-y-4 max-h-[70vh] overflow-y-auto">
-              {custodyLoading ? (
-                <div className="py-10 flex items-center justify-center text-slate-400 text-sm">
-                  <Loader2 className="w-5 h-5 animate-spin mr-2 text-amber-500" />
-                  Loading assigned assets...
-                </div>
-              ) : custodyData ? (
-                <>
-                  <div className="grid grid-cols-3 gap-3">
-                    <div className="p-3 rounded-lg bg-slate-950/60 border border-slate-800">
-                      <p className="text-[11px] text-slate-400 uppercase font-semibold">Clearance Status</p>
-                      <p
-                        className={`text-sm font-bold mt-1 ${
-                          custodyData.clearanceStatus === 'Cleared' ? 'text-emerald-400' : 'text-amber-400'
-                        }`}
-                      >
-                        {custodyData.clearanceStatus}
+      {/* Printable Employee Exit Clearance Certificate Modal (Portaled to body for clean print) */}
+      {custodyModalOpen &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/80 backdrop-blur-xs p-4 overflow-y-auto print:static print:inset-auto print:bg-white print:p-0 print:block">
+            <div className="bg-white text-slate-900 rounded-2xl w-full max-w-3xl shadow-2xl overflow-hidden print:rounded-none print:shadow-none print:max-w-none print:w-full">
+              {/* Top Modal Toolbar (hidden on print) */}
+              <div className="flex items-center justify-between px-6 py-4 bg-slate-900 text-white border-b border-slate-800 print:hidden">
+                <div className="flex items-center space-x-2">
+                  <FileCheck2 className="w-5 h-5 text-emerald-400" />
+                  <div>
+                    <h3 className="text-sm font-bold text-white">Employee Asset Custody &amp; Exit Clearance Certificate</h3>
+                    {custodyData?.employee && (
+                      <p className="text-[11px] text-slate-400">
+                        {custodyData.employee.name} ({custodyData.employee.employeeId})
                       </p>
-                    </div>
-                    <div className="p-3 rounded-lg bg-slate-950/60 border border-slate-800">
-                      <p className="text-[11px] text-slate-400 uppercase font-semibold">Active Assets Held</p>
-                      <p className="text-sm font-bold text-white mt-1">{custodyData.activeCount}</p>
-                    </div>
-                    <div className="p-3 rounded-lg bg-slate-950/60 border border-slate-800">
-                      <p className="text-[11px] text-slate-400 uppercase font-semibold">Total Value</p>
-                      <p className="text-sm font-bold text-white mt-1">
-                        GHS {Number(custodyData.totalValue || 0).toLocaleString()}
-                      </p>
-                    </div>
+                    )}
                   </div>
+                </div>
+                <div className="flex items-center space-x-2">
+                  {custodyData && (
+                    <button
+                      type="button"
+                      onClick={() => window.print()}
+                      className="px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold rounded-lg inline-flex items-center space-x-1.5 transition-colors cursor-pointer"
+                    >
+                      <Printer className="w-3.5 h-3.5" />
+                      <span>Print Clearance Certificate</span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setCustodyModalOpen(false)}
+                    className="p-2 text-slate-400 hover:text-white rounded-lg hover:bg-slate-800 transition-colors cursor-pointer"
+                    aria-label="Close clearance modal"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
 
-                  {custodyData.assets?.length === 0 ? (
-                    <div className="p-6 text-center text-sm text-emerald-400 bg-emerald-500/5 border border-emerald-500/20 rounded-lg">
-                      No assets assigned. This staff member is cleared for transfer or exit.
+              <div className="p-8 max-h-[78vh] overflow-y-auto print:max-h-none print:overflow-visible print:p-6 bg-white text-slate-900">
+                {custodyLoading ? (
+                  <div className="py-14 flex items-center justify-center text-slate-600 text-sm">
+                    <Loader2 className="w-5 h-5 animate-spin mr-2 text-emerald-600" />
+                    Loading employee custody dossier...
+                  </div>
+                ) : custodyData ? (
+                  <div className="space-y-6">
+                    {/* Official DVLA Certificate Header */}
+                    <div className="flex items-start justify-between border-b-2 border-slate-900 pb-4 gap-4">
+                      <div className="flex items-center space-x-4">
+                        <div className="w-16 h-16 rounded-xl border border-slate-300 bg-white flex items-center justify-center overflow-hidden shrink-0">
+                          <img src="/logo.png" alt="DVLA Ghana" className="w-full h-full object-contain scale-[1.15]" />
+                        </div>
+                        <div>
+                          <p className="text-[11px] font-extrabold tracking-[0.14em] uppercase text-emerald-800">
+                            Driver &amp; Vehicle Licensing Authority — Ghana
+                          </p>
+                          <h1 className="text-xl font-black tracking-tight text-slate-900 mt-0.5">
+                            EMPLOYEE ASSET EXIT CLEARANCE CERTIFICATE
+                          </h1>
+                          <p className="text-xs text-slate-600 mt-0.5">
+                            Certificate Ref:{' '}
+                            <span className="font-mono font-bold text-slate-900">
+                              CLR-{custodyData.employee?.employeeId || custodyData.employee?.id}-{new Date().toISOString().slice(0, 10).replace(/-/g, '')}
+                            </span>{' '}
+                            • Issued: <span className="font-medium">{formatDate(new Date())}</span>
+                          </p>
+                        </div>
+                      </div>
                     </div>
-                  ) : (
-                    <div className="border border-slate-800 rounded-lg overflow-hidden">
-                      <table className="w-full text-xs text-left">
-                        <thead className="bg-slate-950 text-slate-400 uppercase">
-                          <tr>
-                            <th className="px-3 py-2">Asset ID</th>
-                            <th className="px-3 py-2">Name</th>
-                            <th className="px-3 py-2">Station / Room</th>
-                            <th className="px-3 py-2">Status</th>
-                            <th className="px-3 py-2 text-right">Open</th>
+
+                    {/* Prominent Clearance Determination Banner */}
+                    <div
+                      className={`p-4 rounded-xl border-2 flex items-center justify-between gap-4 ${
+                        custodyData.clearanceStatus === 'Cleared'
+                          ? 'bg-emerald-50 border-emerald-700 text-emerald-950'
+                          : 'bg-amber-50 border-amber-600 text-amber-950'
+                      }`}
+                    >
+                      <div className="flex items-center space-x-3">
+                        {custodyData.clearanceStatus === 'Cleared' ? (
+                          <ShieldCheck className="w-8 h-8 text-emerald-700 shrink-0" />
+                        ) : (
+                          <AlertTriangle className="w-8 h-8 text-amber-600 shrink-0" />
+                        )}
+                        <div>
+                          <p className="text-[10px] font-extrabold uppercase tracking-widest opacity-80">
+                            Official Clearance Determination
+                          </p>
+                          <p className="text-base font-black tracking-tight">
+                            {custodyData.clearanceStatus === 'Cleared'
+                              ? 'CLEARED FOR EXIT / TRANSFER — ZERO ACTIVE ASSETS HELD'
+                              : `PENDING ASSET RETURN — ${custodyData.activeCount} ACTIVE ASSET(S) OUTSTANDING`}
+                          </p>
+                        </div>
+                      </div>
+                      <div className="text-right shrink-0">
+                        <p className="text-[10px] uppercase font-bold opacity-75">Total Assigned Value</p>
+                        <p className="text-sm font-mono font-extrabold">
+                          GHS {Number(custodyData.totalValue || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                        </p>
+                      </div>
+                    </div>
+
+                    {/* 1. Employee Particulars */}
+                    <div className="space-y-2">
+                      <h2 className="text-xs font-extrabold uppercase tracking-wider text-emerald-800">
+                        1. Staff Particulars
+                      </h2>
+                      <table className="w-full text-xs border border-slate-300 border-collapse">
+                        <tbody>
+                          <tr className="border-b border-slate-300">
+                            <td className="p-2.5 bg-slate-100 font-bold text-slate-700 w-1/4 border-r border-slate-300">
+                              Full Name
+                            </td>
+                            <td className="p-2.5 font-semibold text-slate-900 w-1/4 border-r border-slate-300">
+                              {custodyData.employee?.name}
+                            </td>
+                            <td className="p-2.5 bg-slate-100 font-bold text-slate-700 w-1/4 border-r border-slate-300">
+                              Staff / Employee ID
+                            </td>
+                            <td className="p-2.5 font-mono font-bold text-slate-900 w-1/4">
+                              {custodyData.employee?.employeeId}
+                            </td>
                           </tr>
-                        </thead>
-                        <tbody className="divide-y divide-slate-800">
-                          {custodyData.assets.map((a: any) => (
-                            <tr key={a.assetId}>
-                              <td className="px-3 py-2 font-mono text-amber-400">{a.assetId}</td>
-                              <td className="px-3 py-2 text-slate-200 font-medium">{a.name}</td>
-                              <td className="px-3 py-2 text-slate-400">
-                                {a.stationName || '—'}
-                                {a.subLocation ? ` (${a.subLocation})` : ''}
-                              </td>
-                              <td className="px-3 py-2 text-slate-300">{a.status.replace('_', ' ')}</td>
-                              <td className="px-3 py-2 text-right">
-                                <Link
-                                  href={`/assets/${encodeURIComponent(a.assetId)}`}
-                                  className="inline-flex items-center space-x-1 text-sky-400 hover:text-sky-300"
-                                >
-                                  <span>View</span>
-                                  <ExternalLink className="w-3 h-3" />
-                                </Link>
-                              </td>
-                            </tr>
-                          ))}
+                          <tr>
+                            <td className="p-2.5 bg-slate-100 font-bold text-slate-700 border-r border-slate-300">
+                              Position / Title
+                            </td>
+                            <td className="p-2.5 text-slate-900 border-r border-slate-300">
+                              {custodyData.employee?.position || '—'}
+                            </td>
+                            <td className="p-2.5 bg-slate-100 font-bold text-slate-700 border-r border-slate-300">
+                              Station / Department
+                            </td>
+                            <td className="p-2.5 text-slate-900">
+                              {[custodyData.employee?.stationName, custodyData.employee?.departmentName].filter(Boolean).join(' — ') || '—'}
+                            </td>
+                          </tr>
                         </tbody>
                       </table>
                     </div>
-                  )}
-                </>
-              ) : null}
+
+                    {/* 2. Custody Schedule */}
+                    <div className="space-y-2">
+                      <h2 className="text-xs font-extrabold uppercase tracking-wider text-emerald-800">
+                        2. Assigned DVLA Property Schedule
+                      </h2>
+                      {custodyData.assets?.length === 0 ? (
+                        <div className="p-5 text-center text-xs text-emerald-900 bg-emerald-50 border border-emerald-300 rounded-lg font-medium">
+                          No DVLA assets are currently recorded under this employee&apos;s custody. Staff member is certified clear of Authority property obligations as of {formatDate(new Date())}.
+                        </div>
+                      ) : (
+                        <div className="border border-slate-300 rounded-lg overflow-hidden">
+                          <table className="w-full text-xs text-left border-collapse">
+                            <thead className="bg-slate-100 text-slate-700 uppercase border-b border-slate-300">
+                              <tr>
+                                <th className="px-3 py-2 border-r border-slate-200">Asset ID</th>
+                                <th className="px-3 py-2 border-r border-slate-200">Asset Name</th>
+                                <th className="px-3 py-2 border-r border-slate-200">Serial No.</th>
+                                <th className="px-3 py-2 border-r border-slate-200">Station / Room</th>
+                                <th className="px-3 py-2 border-r border-slate-200">Status</th>
+                                <th className="px-3 py-2 text-right border-r border-slate-200">Value (GHS)</th>
+                                <th className="px-3 py-2 text-right print:hidden">Open</th>
+                              </tr>
+                            </thead>
+                            <tbody className="divide-y divide-slate-200">
+                              {custodyData.assets.map((a: any) => (
+                                <tr key={a.assetId}>
+                                  <td className="px-3 py-2 font-mono font-bold text-slate-900 border-r border-slate-200">{a.assetId}</td>
+                                  <td className="px-3 py-2 text-slate-900 font-medium border-r border-slate-200">{a.name}</td>
+                                  <td className="px-3 py-2 font-mono text-slate-700 border-r border-slate-200">{a.serialNumber || '—'}</td>
+                                  <td className="px-3 py-2 text-slate-700 border-r border-slate-200">
+                                    {a.stationName || '—'}
+                                    {a.subLocation ? ` (${a.subLocation})` : ''}
+                                  </td>
+                                  <td className="px-3 py-2 text-slate-800 border-r border-slate-200">{a.status.replace('_', ' ')}</td>
+                                  <td className="px-3 py-2 text-right font-mono text-slate-900 border-r border-slate-200">
+                                    {Number(a.purchaseValue || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                  </td>
+                                  <td className="px-3 py-2 text-right print:hidden">
+                                    <Link
+                                      href={`/assets/${encodeURIComponent(a.assetId)}`}
+                                      onClick={() => setCustodyModalOpen(false)}
+                                      className="inline-flex items-center space-x-1 text-emerald-700 hover:text-emerald-900 font-semibold"
+                                    >
+                                      <span>View</span>
+                                      <ExternalLink className="w-3 h-3" />
+                                    </Link>
+                                  </td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+                      )}
+                    </div>
+
+                    {/* 3. Sign-Off & Authorization Blocks */}
+                    <div className="space-y-2 pt-2">
+                      <h2 className="text-xs font-extrabold uppercase tracking-wider text-emerald-800">
+                        3. Verification &amp; Clearance Sign-Off
+                      </h2>
+                      <p className="text-[11px] text-slate-600">
+                        This certificate confirms the asset custody status of the named staff member per the DVLA Asset Management Registry at the time of issue.
+                      </p>
+                      <div className="grid grid-cols-2 gap-6 pt-3">
+                        <div className="border border-slate-300 rounded-lg p-4 space-y-5">
+                          <p className="text-[10px] font-extrabold uppercase tracking-wider text-slate-600">
+                            Asset Management Officer (Certifying)
+                          </p>
+                          <div className="space-y-3 text-xs">
+                            <div>
+                              <p className="text-[10px] text-slate-500">Full Name &amp; Designation</p>
+                              <div className="border-b border-dashed border-slate-400 h-6" />
+                            </div>
+                            <div className="grid grid-cols-2 gap-3 pt-3">
+                              <div>
+                                <div className="border-b border-slate-500 h-6" />
+                                <p className="text-[10px] text-slate-500 mt-1">Signature &amp; Stamp</p>
+                              </div>
+                              <div>
+                                <div className="border-b border-slate-500 h-6" />
+                                <p className="text-[10px] text-slate-500 mt-1">Date</p>
+                              </div>
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="border border-slate-300 rounded-lg p-4 space-y-5">
+                          <p className="text-[10px] font-extrabold uppercase tracking-wider text-slate-600">
+                            Staff Member / HR Witness Acknowledgement
+                          </p>
+                          <div className="space-y-3 text-xs">
+                            <div>
+                              <p className="text-[10px] text-slate-500">Staff Name &amp; ID</p>
+                              <p className="font-semibold text-slate-900 border-b border-dashed border-slate-400 pb-1 min-h-[24px]">
+                                {custodyData.employee?.name} ({custodyData.employee?.employeeId})
+                              </p>
+                            </div>
+                            <div className="grid grid-cols-2 gap-3 pt-3">
+                              <div>
+                                <div className="border-b border-slate-500 h-6" />
+                                <p className="text-[10px] text-slate-500 mt-1">Signature</p>
+                              </div>
+                              <div>
+                                <div className="border-b border-slate-500 h-6" />
+                                <p className="text-[10px] text-slate-500 mt-1">Date</p>
+                              </div>
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="border-t border-slate-200 pt-3 flex items-center justify-between text-[10px] text-slate-500">
+                      <span>DVLA Ghana Asset Management System (DAMS)</span>
+                      <span>Official Exit &amp; Transfer Clearance Record — Retain Copy in Personnel File</span>
+                    </div>
+                  </div>
+                ) : null}
+              </div>
             </div>
-          </div>
-        </div>
-      )}
+            <style
+              dangerouslySetInnerHTML={{
+                __html: `
+                  @media print {
+                    @page { size: A4 portrait; margin: 10mm; }
+                  }
+                `,
+              }}
+            />
+          </div>,
+          document.body
+        )}
     </div>
   );
 }

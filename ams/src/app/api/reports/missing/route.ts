@@ -6,7 +6,7 @@ import { verifyAuth, unauthorizedResponse } from '@/lib/auth-helper';
 
 export async function GET(req: NextRequest) {
   try {
-    const caller = verifyAuth(req);
+    const caller = await verifyAuth(req);
     if (!caller) return unauthorizedResponse();
 
     const { searchParams } = new URL(req.url);

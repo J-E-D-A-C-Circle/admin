@@ -4,21 +4,17 @@ import { z } from 'zod';
 import { db } from '@/db';
 import { users } from '@/db/schema';
 import { eq } from 'drizzle-orm';
-import { verifyAuth, unauthorizedResponse } from '@/lib/auth-helper';
+import { verifyAuth, passwordPolicySchema, unauthorizedResponse } from '@/lib/auth-helper';
 import { logAudit } from '@/lib/audit-helper';
 
 const changePasswordSchema = z.object({
   currentPassword: z.string().min(1, 'Current password is required'),
-  newPassword: z
-    .string()
-    .min(8, 'New password must be at least 8 characters')
-    .regex(/[A-Za-z]/, 'New password must contain at least one letter')
-    .regex(/[0-9]/, 'New password must contain at least one number'),
+  newPassword: passwordPolicySchema,
 });
 
 export async function POST(req: NextRequest) {
   try {
-    const caller = verifyAuth(req);
+    const caller = await verifyAuth(req);
     if (!caller) return unauthorizedResponse();
 
     const body = await req.json();
@@ -58,4 +54,3 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ message: 'Internal Server Error' }, { status: 500 });
   }
 }
-

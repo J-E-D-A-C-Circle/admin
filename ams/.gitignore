@@ -30,8 +30,14 @@ yarn-debug.log*
 yarn-error.log*
 .pnpm-debug.log*
 
-# env local overrides
+# env files
+.env
 .env*.local
+!.env.example
+
+# runtime backups & private uploads
+backups/*.gz
+uploads/*
 
 # vercel
 .vercel

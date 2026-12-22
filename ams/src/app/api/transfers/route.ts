@@ -1,10 +1,27 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { db } from '@/db';
-import { assets, assetTransfers, assetHistory, notifications, regions, stations, departments, employees, users } from '@/db/schema';
+import {
+  assets,
+  assetTransfers,
+  assetHistory,
+  notifications,
+  regions,
+  stations,
+  departments,
+  employees,
+  users,
+} from '@/db/schema';
 import { eq, and, sql, like, or, inArray, desc, count as countFn, type SQL } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/mysql-core';
-import { verifyAuth, unauthorizedResponse, forbiddenResponse } from '@/lib/auth-helper';
+import {
+  verifyAuth,
+  getScopeWhere,
+  isInCallerScope,
+  clampPagination,
+  unauthorizedResponse,
+  forbiddenResponse,
+} from '@/lib/auth-helper';
 import { logAudit } from '@/lib/audit-helper';
 
 const createTransferSchema = z.object({
@@ -16,7 +33,6 @@ const createTransferSchema = z.object({
   reason: z.string().min(1),
 });
 
-// Create table aliases for the multiple relations in transfers
 const fromRegion = alias(regions, 'from_region');
 const toRegion = alias(regions, 'to_region');
 const fromStation = alias(stations, 'from_station');
@@ -33,6 +49,7 @@ function selectTransferRows() {
       id: assetTransfers.id,
       assetId: assetTransfers.assetId,
       assetName: assets.name,
+      serialNumber: assets.serialNumber,
       transferDate: assetTransfers.transferDate,
       reason: assetTransfers.reason,
       transferredBy: transferUser.name,
@@ -64,24 +81,35 @@ function selectTransferRows() {
 
 export async function GET(req: NextRequest) {
   try {
-    const caller = verifyAuth(req);
+    const caller = await verifyAuth(req);
     if (!caller) return unauthorizedResponse();
 
     const { searchParams } = new URL(req.url);
-    const page = parseInt(searchParams.get('page') || '1');
-    const limit = parseInt(searchParams.get('limit') || '15');
+    const { page, limit, offset } = clampPagination(searchParams.get('page'), searchParams.get('limit'), 15, 500);
     const search = searchParams.get('search') || '';
-    const offset = (page - 1) * limit;
+    const scope = getScopeWhere(caller);
 
     const conditions: Array<SQL | undefined> = [
       sql`${assetTransfers.id} IN (SELECT MAX(id) FROM asset_transfers GROUP BY asset_id)`,
     ];
+    if (scope.regionId) {
+      conditions.push(
+        or(eq(assetTransfers.fromRegionId, scope.regionId), eq(assetTransfers.toRegionId, scope.regionId))
+      );
+    }
+    if (scope.stationId) {
+      conditions.push(
+        or(eq(assetTransfers.fromStationId, scope.stationId), eq(assetTransfers.toStationId, scope.stationId))
+      );
+    }
     if (search) {
       const term = `%${search}%`;
       conditions.push(
         or(
           like(assetTransfers.assetId, term),
           like(assets.name, term),
+          like(fromStation.name, term),
+          like(toStation.name, term)
         )
       );
     }
@@ -98,15 +126,18 @@ export async function GET(req: NextRequest) {
         .select({ value: countFn() })
         .from(assetTransfers)
         .leftJoin(assets, eq(assetTransfers.assetId, assets.assetId))
+        .leftJoin(fromStation, eq(assetTransfers.fromStationId, fromStation.id))
+        .leftJoin(toStation, eq(assetTransfers.toStationId, toStation.id))
         .where(whereClause),
     ]);
 
     const assetIds = Array.from(new Set(rows.map((r) => r.assetId)));
-    const trailRows = assetIds.length > 0
-      ? await selectTransferRows()
-          .where(inArray(assetTransfers.assetId, assetIds))
-          .orderBy(desc(assetTransfers.transferDate), desc(assetTransfers.id))
-      : [];
+    const trailRows =
+      assetIds.length > 0
+        ? await selectTransferRows()
+            .where(inArray(assetTransfers.assetId, assetIds))
+            .orderBy(desc(assetTransfers.transferDate), desc(assetTransfers.id))
+        : [];
 
     const trailByAsset = new Map<string, typeof trailRows>();
     for (const tr of trailRows) {
@@ -129,7 +160,7 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   try {
-    const caller = verifyAuth(req);
+    const caller = await verifyAuth(req);
     if (!caller) return unauthorizedResponse();
     if (caller.role !== 'Super Admin' && caller.role !== 'Asset Officer') {
       return forbiddenResponse('Permission denied to initiate asset transfers');
@@ -143,13 +174,40 @@ export async function POST(req: NextRequest) {
 
     const { assetId, toRegionId, toStationId, toDepartmentId, newEmployeeId, reason } = parsed.data;
 
-    // Fetch existing asset
     const [existing] = await db.select().from(assets).where(eq(assets.assetId, assetId)).limit(1);
     if (!existing) {
       return NextResponse.json({ message: 'Asset not found' }, { status: 404 });
     }
 
-    // Fetch lookup names for a clear "From -> To" audit trail
+    // Scope check: asset must be in caller's assigned region/station
+    if (!isInCallerScope(caller, { regionId: existing.regionId, stationId: existing.stationId })) {
+      return forbiddenResponse('Cannot transfer an asset outside your assigned region/station scope');
+    }
+
+    // Block transfer of Obsolete or Auctioned assets
+    if (existing.status === 'Obsolete' || existing.status === 'Auctioned') {
+      return NextResponse.json(
+        { message: `Cannot transfer asset ${assetId} because its status is ${existing.status}` },
+        { status: 409 }
+      );
+    }
+
+    // Validate toStationId belongs to toRegionId
+    const [destStation] = await db
+      .select({ id: stations.id, regionId: stations.regionId, name: stations.name })
+      .from(stations)
+      .where(eq(stations.id, toStationId))
+      .limit(1);
+    if (!destStation) {
+      return NextResponse.json({ message: 'Destination station not found' }, { status: 400 });
+    }
+    if (destStation.regionId !== toRegionId) {
+      return NextResponse.json(
+        { message: 'Destination station does not belong to the selected destination region' },
+        { status: 400 }
+      );
+    }
+
     const [allRegions, allStations, allDepts, allEmps] = await Promise.all([
       db.select({ id: regions.id, name: regions.name }).from(regions),
       db.select({ id: stations.id, name: stations.name }).from(stations),
@@ -159,7 +217,8 @@ export async function POST(req: NextRequest) {
     const regName = (id: number | null) => allRegions.find((r) => r.id === id)?.name || `Region #${id}`;
     const staName = (id: number | null) => allStations.find((s) => s.id === id)?.name || `Station #${id}`;
     const deptName = (id: number | null) => allDepts.find((d) => d.id === id)?.name || `Dept #${id}`;
-    const empName = (id: number | null | undefined) => (id ? allEmps.find((e) => e.id === id)?.name || `Emp #${id}` : 'Unassigned');
+    const empName = (id: number | null | undefined) =>
+      id ? allEmps.find((e) => e.id === id)?.name || `Emp #${id}` : 'Unassigned';
 
     const now = new Date();
     const isSameStation = existing.stationId === toStationId;
@@ -174,7 +233,6 @@ export async function POST(req: NextRequest) {
     const toSummary = `${regName(toRegionId)} / ${staName(toStationId)} / ${deptName(toDepartmentId)} / ${empName(newEmployeeId ?? null)}`;
 
     const result = await db.transaction(async (tx) => {
-      // 1. Insert completed Transfer record (no separate approval needed)
       const [inserted] = await tx.insert(assetTransfers).values({
         assetId,
         fromRegionId: existing.regionId,
@@ -193,7 +251,6 @@ export async function POST(req: NextRequest) {
         approvalDate: now,
       });
 
-      // 2. Immediately update Asset location & custodian
       await tx
         .update(assets)
         .set({
@@ -205,7 +262,6 @@ export async function POST(req: NextRequest) {
         })
         .where(eq(assets.assetId, assetId));
 
-      // 3. Log detailed From -> To trail in assetHistory
       await tx.insert(assetHistory).values({
         assetId,
         actionType,
@@ -214,7 +270,6 @@ export async function POST(req: NextRequest) {
         createdAt: now,
       });
 
-      // 4. Create Notification
       await tx.insert(notifications).values({
         type: 'AssetTransferred',
         message: `Asset ${existing.name} (${assetId}) transferred by ${caller.username}: From ${staName(existing.stationId)} (${deptName(existing.departmentId)}) → To ${staName(toStationId)} (${deptName(toDepartmentId)}).`,
@@ -224,7 +279,8 @@ export async function POST(req: NextRequest) {
       return { transferId: inserted.insertId };
     });
 
-    await logAudit('Transferred Asset', caller.sub, req, `${assetId}: From [${fromSummary}] -> To [${toSummary}]`);
+    const auditRecord = `${assetId}: From [${fromSummary}] -> To [${toSummary}]`.slice(0, 255);
+    await logAudit('Transferred Asset', caller.sub, req, auditRecord);
     return NextResponse.json({ transferId: result.transferId, success: true }, { status: 201 });
   } catch (err: any) {
     console.error('Transfer asset error:', err);

@@ -4,12 +4,17 @@ import { z } from 'zod';
 import { db } from '@/db';
 import { users } from '@/db/schema';
 import { eq } from 'drizzle-orm';
-import { verifyAuth, unauthorizedResponse, forbiddenResponse } from '@/lib/auth-helper';
+import {
+  verifyAuth,
+  passwordPolicySchema,
+  unauthorizedResponse,
+  forbiddenResponse,
+} from '@/lib/auth-helper';
 import { logAudit } from '@/lib/audit-helper';
 
 const updateUserSchema = z.object({
   username: z.string().min(3, 'Username must be at least 3 characters').optional(),
-  password: z.string().min(6, 'Password must be at least 6 characters').optional(),
+  password: passwordPolicySchema.optional(),
   name: z.string().min(1).optional(),
   email: z.string().email().optional(),
   roleId: z.number().int().positive().optional(),
@@ -23,7 +28,7 @@ export async function PATCH(
   context: { params: Promise<{ id: string }> }
 ) {
   try {
-    const caller = verifyAuth(req);
+    const caller = await verifyAuth(req);
     if (!caller) return unauthorizedResponse();
     if (caller.role !== 'Super Admin') {
       return forbiddenResponse('Only Super Admin can update users or reset passwords');
@@ -80,7 +85,15 @@ export async function PATCH(
       return NextResponse.json({ message: 'No fields provided to update' }, { status: 400 });
     }
 
-    await db.update(users).set(updateFields).where(eq(users.id, targetId));
+    try {
+      await db.update(users).set(updateFields).where(eq(users.id, targetId));
+    } catch (dbErr: any) {
+      const code = dbErr?.code || dbErr?.cause?.code;
+      if (code === 'ER_DUP_ENTRY') {
+        return NextResponse.json({ message: 'Username or email is already in use by another account' }, { status: 409 });
+      }
+      throw dbErr;
+    }
 
     await logAudit(
       parsed.data.password ? 'Admin Password Reset' : 'User Updated',
@@ -107,7 +120,7 @@ export async function DELETE(
   context: { params: Promise<{ id: string }> }
 ) {
   try {
-    const caller = verifyAuth(req);
+    const caller = await verifyAuth(req);
     if (!caller) return unauthorizedResponse();
     if (caller.role !== 'Super Admin') {
       return forbiddenResponse('Only Super Admin can delete users');
@@ -130,18 +143,15 @@ export async function DELETE(
 
     await db.delete(users).where(eq(users.id, targetId));
 
-    await logAudit(
-      'User Deleted',
-      caller.sub,
-      req,
-      existing.username
-    );
+    await logAudit('User Deleted', caller.sub, req, existing.username);
 
     return NextResponse.json({ success: true, message: `User ${existing.username} deleted` });
   } catch (err: unknown) {
-    const dbErr = err as { code?: string; errno?: number; message?: string };
+    const dbErr = err as { code?: string; errno?: number; cause?: { code?: string; errno?: number }; message?: string };
     console.error('Delete user error:', err);
-    if (dbErr?.code === 'ER_ROW_IS_REFERENCED_2' || dbErr?.errno === 1451) {
+    const code = dbErr?.code || dbErr?.cause?.code;
+    const errno = dbErr?.errno || dbErr?.cause?.errno;
+    if (code === 'ER_ROW_IS_REFERENCED_2' || errno === 1451) {
       return NextResponse.json(
         { message: 'Cannot delete user because audit logs, transfers, or history reference this account. Disable the account instead.' },
         { status: 409 }
@@ -150,4 +160,3 @@ export async function DELETE(
     return NextResponse.json({ message: 'Internal Server Error', error: dbErr?.message || 'Unknown error' }, { status: 500 });
   }
 }
-

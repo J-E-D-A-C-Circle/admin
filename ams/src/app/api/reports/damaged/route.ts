@@ -1,31 +1,41 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/db';
 import { assets, stations, assetVerifications } from '@/db/schema';
-import { eq, and, sql } from 'drizzle-orm';
-import { verifyAuth, unauthorizedResponse } from '@/lib/auth-helper';
+import { eq, and, gte, lte, sql } from 'drizzle-orm';
+import {
+  verifyAuth,
+  getScopeWhere,
+  parseStartOfDay,
+  parseEndOfDay,
+  unauthorizedResponse,
+} from '@/lib/auth-helper';
 
 export async function GET(req: NextRequest) {
   try {
-    const caller = verifyAuth(req);
+    const caller = await verifyAuth(req);
     if (!caller) return unauthorizedResponse();
 
+    const scope = getScopeWhere(caller);
     const { searchParams } = new URL(req.url);
     const regionId = searchParams.get('regionId');
     const stationId = searchParams.get('stationId');
     const categoryId = searchParams.get('categoryId');
-    const startDate = searchParams.get('startDate');
-    const endDate = searchParams.get('endDate');
+    const startDate = parseStartOfDay(searchParams.get('startDate'));
+    const endDate = parseEndOfDay(searchParams.get('endDate'));
 
     const conditions = [eq(assets.status, 'Damaged')];
-    if (regionId) conditions.push(eq(assets.regionId, parseInt(regionId)));
-    if (stationId) conditions.push(eq(assets.stationId, parseInt(stationId)));
-    if (categoryId) conditions.push(eq(assets.categoryId, parseInt(categoryId)));
-    if (startDate) conditions.push(sql`${assets.updatedAt} >= ${startDate}`);
-    if (endDate) conditions.push(sql`${assets.updatedAt} <= ${endDate}`);
+    if (scope.regionId) conditions.push(eq(assets.regionId, scope.regionId));
+    else if (regionId) conditions.push(eq(assets.regionId, parseInt(regionId, 10)));
+
+    if (scope.stationId) conditions.push(eq(assets.stationId, scope.stationId));
+    else if (stationId) conditions.push(eq(assets.stationId, parseInt(stationId, 10)));
+
+    if (categoryId) conditions.push(eq(assets.categoryId, parseInt(categoryId, 10)));
+    if (startDate) conditions.push(gte(assets.updatedAt, startDate));
+    if (endDate) conditions.push(lte(assets.updatedAt, endDate));
 
     const whereClause = and(...conditions);
 
-    // Fetch damaged assets
     const damagedAssets = await db
       .select({
         assetId: assets.assetId,
@@ -39,7 +49,6 @@ export async function GET(req: NextRequest) {
       .where(whereClause)
       .orderBy(assets.assetId);
 
-    // Fetch last verification comments for each damaged asset
     const formatted = [];
     for (const a of damagedAssets) {
       const lastVerification = await db

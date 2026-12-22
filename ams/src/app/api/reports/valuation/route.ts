@@ -1,13 +1,20 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/db';
 import { assets, assetCategories, regions, stations } from '@/db/schema';
-import { eq, and, ne, sql } from 'drizzle-orm';
-import { verifyAuth, getScopeWhere, unauthorizedResponse, forbiddenResponse } from '@/lib/auth-helper';
+import { eq, and, ne, gte, lte } from 'drizzle-orm';
+import {
+  verifyAuth,
+  getScopeWhere,
+  parseStartOfDay,
+  parseEndOfDay,
+  unauthorizedResponse,
+  forbiddenResponse,
+} from '@/lib/auth-helper';
 import { calcDepreciation } from '@/lib/utils';
 
 export async function GET(req: NextRequest) {
   try {
-    const caller = verifyAuth(req);
+    const caller = await verifyAuth(req);
     if (!caller) return unauthorizedResponse();
     if (caller.role !== 'Super Admin' && caller.role !== 'Auditor' && caller.role !== 'Asset Officer') {
       return forbiddenResponse('Access denied');
@@ -18,8 +25,8 @@ export async function GET(req: NextRequest) {
     const regionId = searchParams.get('regionId');
     const stationId = searchParams.get('stationId');
     const categoryId = searchParams.get('categoryId');
-    const startDate = searchParams.get('startDate');
-    const endDate = searchParams.get('endDate');
+    const startDate = parseStartOfDay(searchParams.get('startDate'));
+    const endDate = parseEndOfDay(searchParams.get('endDate'));
 
     const conditions = [ne(assets.status, 'Obsolete'), ne(assets.status, 'Auctioned')];
     if (scope.regionId) conditions.push(eq(assets.regionId, scope.regionId));
@@ -27,8 +34,8 @@ export async function GET(req: NextRequest) {
     if (regionId && !scope.regionId) conditions.push(eq(assets.regionId, parseInt(regionId, 10)));
     if (stationId && !scope.stationId) conditions.push(eq(assets.stationId, parseInt(stationId, 10)));
     if (categoryId) conditions.push(eq(assets.categoryId, parseInt(categoryId, 10)));
-    if (startDate) conditions.push(sql`${assets.acquisitionDate} >= ${startDate}`);
-    if (endDate) conditions.push(sql`${assets.acquisitionDate} <= ${endDate}`);
+    if (startDate) conditions.push(gte(assets.acquisitionDate, startDate));
+    if (endDate) conditions.push(lte(assets.acquisitionDate, endDate));
 
     const rows = await db
       .select({
@@ -70,7 +77,9 @@ export async function GET(req: NextRequest) {
         acquisitionDate: r.acquisitionDate ? new Date(r.acquisitionDate).toISOString().split('T')[0] : 'N/A',
         originalCost: dep ? `GHS ${dep.purchaseValue.toLocaleString(undefined, { minimumFractionDigits: 2 })}` : 'Not Recorded',
         depreciationRate: dep ? `${dep.ratePercent}% / yr` : 'N/A',
-        accumulatedDepreciation: dep ? `GHS ${dep.depreciationAmount.toLocaleString(undefined, { minimumFractionDigits: 2 })}` : 'N/A',
+        accumulatedDepreciation: dep
+          ? `GHS ${dep.depreciationAmount.toLocaleString(undefined, { minimumFractionDigits: 2 })}`
+          : 'N/A',
         netBookValue: dep ? `GHS ${dep.bookValue.toLocaleString(undefined, { minimumFractionDigits: 2 })}` : 'N/A',
       };
     });

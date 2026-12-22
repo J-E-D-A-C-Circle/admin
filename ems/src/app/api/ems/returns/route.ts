@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { and, desc, eq, sql } from 'drizzle-orm';
+import { and, desc, eq, sql, type SQL } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/mysql-core';
 import { db } from '@/db';
 import * as s from '@/db/schema';
@@ -15,20 +15,28 @@ export async function GET(req: NextRequest) {
     if (a instanceof NextResponse) return a;
 
     const sp = new URL(req.url).searchParams;
-    const year = sp.get('year') ? parseInt(sp.get('year')!) : undefined;
+    const year = sp.get('year') ? parseInt(sp.get('year')!, 10) : undefined;
+    const month = sp.get('month') ? parseInt(sp.get('month')!, 10) : undefined;
+    const stationIdParam = sp.get('stationId') ? parseInt(sp.get('stationId')!, 10) : undefined;
 
-    const conditions: any[] = [];
+    const conditions: SQL[] = [];
     if (a.stationScope !== null) {
       conditions.push(eq(r.stationId, a.stationScope));
+    } else if (stationIdParam && Number.isInteger(stationIdParam) && stationIdParam > 0) {
+      conditions.push(eq(r.stationId, stationIdParam));
     }
-    if (year) {
+    if (year && Number.isInteger(year)) {
       conditions.push(eq(r.year, year));
+    }
+    if (month && Number.isInteger(month) && month >= 1 && month <= 12) {
+      conditions.push(eq(r.month, month));
     }
 
     const where = conditions.length ? and(...conditions) : undefined;
 
     const submitter = alias(s.users, 'submitter');
     const approver = alias(s.users, 'approver');
+    const unlocker = alias(s.users, 'unlocker');
 
     const rows = await db
       .select({
@@ -48,6 +56,8 @@ export async function GET(req: NextRequest) {
         approvedAt: r.approvedAt,
         approvedByName: approver.name,
         unlockReason: r.unlockReason,
+        unlockedAt: r.unlockedAt,
+        unlockedByName: unlocker.name,
         createdAt: r.createdAt,
       })
       .from(r)
@@ -55,11 +65,12 @@ export async function GET(req: NextRequest) {
       .innerJoin(s.regions, eq(r.regionId, s.regions.id))
       .leftJoin(submitter, eq(r.submittedByUserId, submitter.id))
       .leftJoin(approver, eq(r.approvedByUserId, approver.id))
+      .leftJoin(unlocker, eq(r.unlockedByUserId, unlocker.id))
       .where(where)
       .orderBy(desc(r.year), desc(r.month), desc(r.id));
 
     return NextResponse.json({ success: true, returns: rows });
-  } catch (err: any) {
+  } catch (err) {
     return serverError(err, 'get monthly returns');
   }
 }
@@ -76,14 +87,17 @@ export async function POST(req: NextRequest) {
 
     const body = await req.json().catch(() => ({}));
     const now = new Date();
-    const year = parseInt(body.year || now.getFullYear().toString());
-    const month = parseInt(body.month || (now.getMonth() + 1).toString());
+    const year = parseInt(String(body.year ?? now.getFullYear()), 10);
+    const month = parseInt(String(body.month ?? now.getMonth() + 1), 10);
 
-    if (month < 1 || month > 12) {
-      return NextResponse.json({ message: 'Month must be between 1 and 12' }, { status: 400 });
+    if (!Number.isInteger(year) || year < 2020 || year > 2100 || !Number.isInteger(month) || month < 1 || month > 12) {
+      return NextResponse.json({ message: 'Please select a valid month (1-12) and year.' }, { status: 400 });
     }
 
-    // Check if station has region
+    if (year > now.getFullYear() || (year === now.getFullYear() && month > now.getMonth() + 1)) {
+      return NextResponse.json({ message: 'Cannot submit a monthly return for a future period.' }, { status: 400 });
+    }
+
     const [station] = await db
       .select({ id: s.stations.id, regionId: s.stations.regionId, name: s.stations.name })
       .from(s.stations)
@@ -94,7 +108,6 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ message: 'Assigned station not found' }, { status: 404 });
     }
 
-    // Auto-calculate all verified entries for this station and month
     const startOfMonth = new Date(year, month - 1, 1, 0, 0, 0);
     const endOfMonth = new Date(year, month, 1, 0, 0, 0);
 
@@ -114,11 +127,10 @@ export async function POST(req: NextRequest) {
       );
 
     const totalLetters = Number(agg?.count || 0);
-    const totalCost = (agg?.totalCost || '0.00').toString();
+    const totalCost = parseFloat(agg?.totalCost || '0').toFixed(2);
     const deadline = returnDeadline(year, month);
     const isLate = now.getTime() > deadline.getTime();
 
-    // Check if a return already exists
     const [existing] = await db
       .select({ id: r.id, status: r.status })
       .from(r)
@@ -170,7 +182,6 @@ export async function POST(req: NextRequest) {
       `Submitted return for ${station.name} (${monthLabel(year, month)}): ${totalLetters} letters, ${formatGHS(totalCost)}`
     );
 
-    // Notify HQ Directors
     const directors = await findUsersByRoleAtStation(null, ['EMS_Director', 'Super_Admin']);
     await notifyUsers(
       directors,
@@ -186,7 +197,7 @@ export async function POST(req: NextRequest) {
       totalCost,
       status: 'Submitted',
     });
-  } catch (err: any) {
+  } catch (err) {
     return serverError(err, 'submit monthly return');
   }
 }

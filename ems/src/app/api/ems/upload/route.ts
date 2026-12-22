@@ -1,10 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
 import fs from 'fs';
-import path from 'path';
 import crypto from 'crypto';
 import { emsAuth, serverError } from '@/lib/ems-server';
 import { MAX_RECEIPT_BYTES } from '@/lib/ems-constants';
-import { RECEIPT_DIR } from '@/lib/ems-dispatch-input';
+import { getReceiptDir, resolveReceiptPath } from '@/lib/ems-dispatch-input';
 
 /** Detects the real file type from its first bytes (never trust the client-supplied MIME type alone). */
 function sniff(buf: Buffer): { ext: 'jpg' | 'png' | 'pdf'; mime: string } | null {
@@ -36,9 +35,10 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ message: 'Invalid file type. Only JPG, PNG or PDF receipts are allowed.' }, { status: 400 });
     }
 
-    fs.mkdirSync(RECEIPT_DIR, { recursive: true });
+    const receiptDir = getReceiptDir();
+    fs.mkdirSync(receiptDir, { recursive: true });
     const stored = `${crypto.randomUUID().replace(/-/g, '')}.${detected.ext}`;
-    fs.writeFileSync(path.join(RECEIPT_DIR, stored), buffer);
+    fs.writeFileSync(resolveReceiptPath(stored), buffer);
 
     return NextResponse.json(
       { file: stored, originalName: (file.name || `receipt.${detected.ext}`).slice(0, 255), mime: detected.mime, size: file.size },

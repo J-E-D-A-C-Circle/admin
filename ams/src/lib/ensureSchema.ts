@@ -470,6 +470,67 @@ async function runSchemaMigrations() {
         CONSTRAINT fk_campaign_items_user FOREIGN KEY (scanned_by_user_id) REFERENCES users(id) ON DELETE SET NULL
       )
     `);
+
+    // 12. Ensure compliance expiry DATE columns exist on assets
+    const [assetComplianceCols] = await poolConnection.query<ColumnTypeRow[]>(
+      `SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS
+       WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'assets'
+         AND COLUMN_NAME IN ('warranty_expiry', 'insurance_expiry', 'roadworthy_expiry', 'calibration_due_date')`
+    );
+    const existingComplianceCols = new Set((assetComplianceCols || []).map((c) => c.COLUMN_NAME));
+    const complianceColDefs: Array<{ name: string; ddl: string }> = [
+      { name: 'warranty_expiry', ddl: 'ALTER TABLE assets ADD COLUMN warranty_expiry DATE NULL AFTER acquisition_date' },
+      { name: 'insurance_expiry', ddl: 'ALTER TABLE assets ADD COLUMN insurance_expiry DATE NULL AFTER warranty_expiry' },
+      { name: 'roadworthy_expiry', ddl: 'ALTER TABLE assets ADD COLUMN roadworthy_expiry DATE NULL AFTER insurance_expiry' },
+      { name: 'calibration_due_date', ddl: 'ALTER TABLE assets ADD COLUMN calibration_due_date DATE NULL AFTER roadworthy_expiry' },
+    ];
+    for (const col of complianceColDefs) {
+      if (!existingComplianceCols.has(col.name)) {
+        await poolConnection.query(col.ddl);
+      }
+    }
+
+    // 13. Ensure vendor_name and repair_cost_ghs exist on maintenance_schedules
+    const [maintCols] = await poolConnection.query<ColumnTypeRow[]>(
+      `SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS
+       WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'maintenance_schedules'
+         AND COLUMN_NAME IN ('vendor_name', 'repair_cost_ghs')`
+    );
+    const existingMaintCols = new Set((maintCols || []).map((c) => c.COLUMN_NAME));
+    if (!existingMaintCols.has('vendor_name')) {
+      await poolConnection.query(
+        `ALTER TABLE maintenance_schedules ADD COLUMN vendor_name VARCHAR(150) NULL AFTER odometer_reading`
+      );
+    }
+    if (!existingMaintCols.has('repair_cost_ghs')) {
+      await poolConnection.query(
+        `ALTER TABLE maintenance_schedules ADD COLUMN repair_cost_ghs DECIMAL(14,2) NULL AFTER vendor_name`
+      );
+    }
+
+    // 14. Ensure notifications.type enum includes ComplianceExpiring
+    const [notifTypeCols] = await poolConnection.query<ColumnTypeRow[]>(
+      `SELECT COLUMN_TYPE FROM INFORMATION_SCHEMA.COLUMNS
+       WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'notifications' AND COLUMN_NAME = 'type' LIMIT 1`
+    );
+    const notifTypeEnum = notifTypeCols?.[0]?.COLUMN_TYPE || '';
+    if (notifTypeEnum && !notifTypeEnum.includes('ComplianceExpiring')) {
+      await poolConnection.query(
+        `ALTER TABLE notifications MODIFY COLUMN type ENUM('NewAsset','AssetUpdated','AssetMissing','AssetTransferred','VerificationDue','VerificationOverdue','ComplianceExpiring') NOT NULL`
+      );
+    }
+
+    // 15. Ensure per-user notification_reads table exists
+    await poolConnection.query(`
+      CREATE TABLE IF NOT EXISTS notification_reads (
+        notification_id INT NOT NULL,
+        user_id INT NOT NULL,
+        read_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        PRIMARY KEY (notification_id, user_id),
+        CONSTRAINT fk_notif_reads_notif FOREIGN KEY (notification_id) REFERENCES notifications(id) ON DELETE CASCADE,
+        CONSTRAINT fk_notif_reads_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+      )
+    `);
   } catch (err) {
     console.error('ensureSchema warning:', err);
     // Reset so a subsequent request can retry if DB was warming up

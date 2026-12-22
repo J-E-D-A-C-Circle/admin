@@ -11,11 +11,20 @@ const MIME_MAP: Record<string, string> = {
   '.pdf': 'application/pdf',
 };
 
+function resolveSafeFile(rootDir: string, segments: string[]): string | null {
+  const resolvedRoot = path.resolve(rootDir);
+  const candidate = path.resolve(resolvedRoot, ...segments);
+  if (!candidate.startsWith(resolvedRoot + path.sep)) {
+    return null;
+  }
+  return candidate;
+}
+
 export async function GET(
   req: NextRequest,
   context: { params: Promise<{ path: string[] }> }
 ) {
-  const caller = verifyAuth(req);
+  const caller = await verifyAuth(req);
   if (!caller) return unauthorizedResponse();
 
   const { path: segments } = await context.params;
@@ -23,28 +32,38 @@ export async function GET(
     return NextResponse.json({ message: 'File path is required' }, { status: 400 });
   }
 
-  const uploadsRoot = path.resolve(process.cwd(), 'public', 'uploads');
-  const requestedPath = path.resolve(uploadsRoot, ...segments);
+  const primaryRoot = process.env.UPLOAD_DIR || path.join(process.cwd(), 'uploads');
+  const legacyRoot = path.join(process.cwd(), 'public', 'uploads');
 
-  // Prevent directory traversal outside public/uploads
-  if (!requestedPath.startsWith(uploadsRoot + path.sep)) {
+  const primaryPath = resolveSafeFile(primaryRoot, segments);
+  const legacyPath = resolveSafeFile(legacyRoot, segments);
+
+  if (!primaryPath || !legacyPath) {
     return NextResponse.json({ message: 'Invalid file path' }, { status: 400 });
   }
 
-  if (!fs.existsSync(requestedPath) || !fs.statSync(requestedPath).isFile()) {
+  let resolvedFile: string | null = null;
+  if (fs.existsSync(primaryPath) && fs.statSync(primaryPath).isFile()) {
+    resolvedFile = primaryPath;
+  } else if (fs.existsSync(legacyPath) && fs.statSync(legacyPath).isFile()) {
+    resolvedFile = legacyPath;
+  }
+
+  if (!resolvedFile) {
     return NextResponse.json({ message: 'File not found' }, { status: 404 });
   }
 
-  const ext = path.extname(requestedPath).toLowerCase();
+  const ext = path.extname(resolvedFile).toLowerCase();
   const contentType = MIME_MAP[ext] || 'application/octet-stream';
-  const fileBuffer = fs.readFileSync(requestedPath);
+  const fileBuffer = fs.readFileSync(resolvedFile);
 
   return new NextResponse(fileBuffer, {
     status: 200,
     headers: {
       'Content-Type': contentType,
       'Cache-Control': 'private, max-age=3600',
+      'X-Content-Type-Options': 'nosniff',
+      'Content-Security-Policy': 'sandbox',
     },
   });
 }
-

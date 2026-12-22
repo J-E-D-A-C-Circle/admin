@@ -65,6 +65,9 @@ export default function DashboardPage() {
 
   const [leaderboard, setLeaderboard] = useState<any[]>([]);
   const [leaderboardLoading, setLeaderboardLoading] = useState(false);
+  const [userRole, setUserRole] = useState<string>('');
+
+  const canWrite = userRole === 'Super Admin' || userRole === 'Asset Officer';
 
   const loadData = async () => {
     try {
@@ -94,6 +97,10 @@ export default function DashboardPage() {
   };
 
   useEffect(() => {
+    try {
+      const u = localStorage.getItem('dams_user');
+      if (u) setUserRole(JSON.parse(u).role || '');
+    } catch {}
     loadData();
     loadLeaderboard();
   }, []);
@@ -277,12 +284,14 @@ export default function DashboardPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
-          <Link href="/assets/register">
-            <Button variant="gold" size="sm">
-              <PlusCircle className="w-4 h-4 mr-1.5" />
-              <span>Register Asset</span>
-            </Button>
-          </Link>
+          {canWrite && (
+            <Link href="/assets/register">
+              <Button variant="gold" size="sm">
+                <PlusCircle className="w-4 h-4 mr-1.5" />
+                <span>Register Asset</span>
+              </Button>
+            </Link>
+          )}
           <Link href="/verifications">
             <Button variant="outline" size="sm">
               <QrCode className="w-4 h-4 mr-1.5 text-amber-500" />
@@ -407,11 +416,15 @@ export default function DashboardPage() {
                       <XAxis dataKey="name" stroke="#64748b" fontSize={11} tickLine={false} axisLine={false} />
                       <YAxis stroke="#64748b" fontSize={11} tickLine={false} axisLine={false} />
                       <Tooltip
-                        cursor={{ fill: 'rgba(4,120,87,0.06)' }}
+                        cursor={{ fill: 'rgba(4,120,87,0.08)' }}
                         contentStyle={{
+                          backgroundColor: '#0d1322',
+                          color: '#f8fafc',
                           borderRadius: '12px',
-                          border: '1px solid rgba(148,163,184,0.2)',
+                          border: '1px solid #1c263b',
                         }}
+                        itemStyle={{ color: '#34d399' }}
+                        labelStyle={{ color: '#f8fafc', fontWeight: 700 }}
                       />
                       <Bar dataKey="value" fill="#047857" radius={[8, 8, 0, 0]} maxBarSize={38} />
                     </BarChart>
@@ -553,11 +566,15 @@ export default function DashboardPage() {
                         <XAxis dataKey="name" stroke="#64748b" fontSize={11} tickLine={false} axisLine={false} />
                         <YAxis stroke="#64748b" fontSize={11} tickLine={false} axisLine={false} />
                         <Tooltip
-                          cursor={{ fill: 'rgba(4,120,87,0.06)' }}
+                          cursor={{ fill: 'rgba(4,120,87,0.08)' }}
                           contentStyle={{
+                            backgroundColor: '#0d1322',
+                            color: '#f8fafc',
                             borderRadius: '12px',
-                            border: '1px solid rgba(148,163,184,0.2)',
+                            border: '1px solid #1c263b',
                           }}
+                          itemStyle={{ color: '#34d399' }}
+                          labelStyle={{ color: '#f8fafc', fontWeight: 700 }}
                         />
                         <Bar
                           dataKey={ageCategory === 'all' ? 'total' : ageCategory}
@@ -589,25 +606,41 @@ export default function DashboardPage() {
                 {notifications.length === 0 ? (
                   <p className="text-xs text-slate-400 py-8 text-center">No recent alerts logged.</p>
                 ) : (
-                  notifications.map((notif) => (
-                    <div
-                      key={notif.id}
-                      className={`flex items-start space-x-3 p-3.5 rounded-xl border text-xs ${
-                        notif.isRead
-                          ? 'bg-slate-950/60 border-slate-800/60 text-slate-400'
-                          : 'bg-slate-950 border-slate-800 text-slate-100 font-semibold'
-                      }`}
-                    >
-                      <Bell className="w-3.5 h-3.5 text-amber-500 mt-0.5 shrink-0" />
-                      <div className="flex-1 overflow-hidden">
-                        <p className="break-words leading-relaxed">{notif.message}</p>
-                        <span className="text-[10px] text-slate-400 mt-1.5 flex items-center gap-1">
-                          <Clock className="w-3 h-3" />
-                          {new Date(notif.createdAt).toLocaleDateString()}
-                        </span>
+                  notifications.map((notif) => {
+                    const inner = (
+                      <>
+                        <Bell className="w-3.5 h-3.5 text-amber-500 mt-0.5 shrink-0" />
+                        <div className="flex-1 overflow-hidden">
+                          <p className="break-words leading-relaxed">{notif.message}</p>
+                          <span className="text-[10px] text-slate-400 mt-1.5 flex items-center gap-1">
+                            <Clock className="w-3 h-3" />
+                            {new Date(notif.createdAt).toLocaleDateString()}
+                            {notif.assetId && (
+                              <span className="ml-2 font-mono text-amber-400">{notif.assetId}</span>
+                            )}
+                          </span>
+                        </div>
+                      </>
+                    );
+                    const cls = `flex items-start space-x-3 p-3.5 rounded-xl border text-xs transition-colors ${
+                      notif.isRead
+                        ? 'bg-slate-950/60 border-slate-800/60 text-slate-400'
+                        : 'bg-slate-950 border-slate-800 text-slate-100 font-semibold'
+                    }`;
+                    return notif.assetId ? (
+                      <Link
+                        key={notif.id}
+                        href={`/assets/${encodeURIComponent(notif.assetId)}`}
+                        className={`${cls} hover:border-amber-500/40`}
+                      >
+                        {inner}
+                      </Link>
+                    ) : (
+                      <div key={notif.id} className={cls}>
+                        {inner}
                       </div>
-                    </div>
-                  ))
+                    );
+                  })
                 )}
               </CardContent>
             </Card>

@@ -6,7 +6,7 @@ import { verifyAuth, getScopeWhere, unauthorizedResponse } from '@/lib/auth-help
 
 export async function GET(req: NextRequest) {
   try {
-    const caller = verifyAuth(req);
+    const caller = await verifyAuth(req);
     if (!caller) return unauthorizedResponse();
 
     const ninetyDaysAgo = new Date();
@@ -14,13 +14,10 @@ export async function GET(req: NextRequest) {
 
     const conditions = [
       ne(assets.status, 'Obsolete'),
-      or(
-        isNull(assets.lastVerificationDate),
-        lte(assets.lastVerificationDate, ninetyDaysAgo)
-      )
+      ne(assets.status, 'Auctioned'),
+      or(isNull(assets.lastVerificationDate), lte(assets.lastVerificationDate, ninetyDaysAgo)),
     ];
 
-    // Apply role-based visibility scoping
     const scope = getScopeWhere(caller);
     if (scope.regionId) conditions.push(eq(assets.regionId, scope.regionId));
     if (scope.stationId) conditions.push(eq(assets.stationId, scope.stationId));
@@ -44,11 +41,10 @@ export async function GET(req: NextRequest) {
       .leftJoin(departments, eq(assets.departmentId, departments.id))
       .where(and(...conditions));
 
-    // Calculate days overdue
     const result = overdueAssets.map((asset) => {
-      let daysOverdue = 90; // Default if never verified
+      let daysOverdue = 90;
       if (asset.lastVerificationDate) {
-        const diffTime = Math.abs(new Date().getTime() - new Date(asset.lastVerificationDate).getTime());
+        const diffTime = Math.abs(Date.now() - new Date(asset.lastVerificationDate).getTime());
         const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
         daysOverdue = Math.max(0, diffDays - 90);
       }

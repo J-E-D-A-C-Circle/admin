@@ -3,11 +3,17 @@ import { db } from '@/db';
 import { assets, stations, departments, regions, assetCategories } from '@/db/schema';
 import { eq, and, count as countFn, ne, or, isNull, lte } from 'drizzle-orm';
 import { verifyAuth, getScopeWhere, unauthorizedResponse } from '@/lib/auth-helper';
+import { ensureSchema } from '@/lib/ensureSchema';
+import { syncSystemNotifications } from '@/lib/notifications-sync';
 
 export async function GET(req: NextRequest) {
   try {
-    const caller = verifyAuth(req);
+    await ensureSchema();
+    const caller = await verifyAuth(req);
     if (!caller) return unauthorizedResponse();
+
+    // Sync due/overdue verifications & expiring compliance notifications (throttled & deduplicated)
+    await syncSystemNotifications();
 
     const scope = getScopeWhere(caller);
     const conditions = [];
@@ -16,14 +22,13 @@ export async function GET(req: NextRequest) {
 
     const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
 
-    // 1. Total counts
     const [totalRes] = await db.select({ value: countFn() }).from(assets).where(whereClause);
     const [activeRes] = await db.select({ value: countFn() }).from(assets).where(and(eq(assets.status, 'Active'), whereClause));
     const [auctionedRes] = await db.select({ value: countFn() }).from(assets).where(and(eq(assets.status, 'Auctioned'), whereClause));
     const [damagedRes] = await db.select({ value: countFn() }).from(assets).where(and(eq(assets.status, 'Damaged'), whereClause));
     const [maintenanceRes] = await db.select({ value: countFn() }).from(assets).where(and(eq(assets.status, 'Under_Maintenance'), whereClause));
 
-    // Scheduled Verification Reminders KPI
+    // Scheduled Verification Reminders KPI (exclude both Obsolete and Auctioned)
     const ninetyDaysAgo = new Date();
     ninetyDaysAgo.setDate(ninetyDaysAgo.getDate() - 90);
     const [overdueVerificationsRes] = await db
@@ -32,10 +37,8 @@ export async function GET(req: NextRequest) {
       .where(
         and(
           ne(assets.status, 'Obsolete'),
-          or(
-            isNull(assets.lastVerificationDate),
-            lte(assets.lastVerificationDate, ninetyDaysAgo)
-          ),
+          ne(assets.status, 'Auctioned'),
+          or(isNull(assets.lastVerificationDate), lte(assets.lastVerificationDate, ninetyDaysAgo)),
           whereClause
         )
       );
@@ -44,12 +47,8 @@ export async function GET(req: NextRequest) {
     const [deptsCount] = await db.select({ value: countFn() }).from(departments);
     const [regionsCount] = await db.select({ value: countFn() }).from(regions);
 
-    // 3. Assets By Region
     const regionGroups = await db
-      .select({
-        regionId: assets.regionId,
-        count: countFn(),
-      })
+      .select({ regionId: assets.regionId, count: countFn() })
       .from(assets)
       .where(whereClause)
       .groupBy(assets.regionId);
@@ -60,12 +59,8 @@ export async function GET(req: NextRequest) {
       value: rg.count,
     }));
 
-    // 4. Assets By Category
     const categoryGroups = await db
-      .select({
-        categoryId: assets.categoryId,
-        count: countFn(),
-      })
+      .select({ categoryId: assets.categoryId, count: countFn() })
       .from(assets)
       .where(whereClause)
       .groupBy(assets.categoryId);
@@ -76,12 +71,8 @@ export async function GET(req: NextRequest) {
       value: cg.count,
     }));
 
-    // 5. Assets By Status
     const statusGroups = await db
-      .select({
-        status: assets.status,
-        count: countFn(),
-      })
+      .select({ status: assets.status, count: countFn() })
       .from(assets)
       .where(whereClause)
       .groupBy(assets.status);
@@ -91,7 +82,7 @@ export async function GET(req: NextRequest) {
       value: sg.count,
     }));
 
-    // 6. Assets By Age & Category buckets for Heatmap
+    // Assets By Age & Category buckets (exclude both Obsolete and Auctioned)
     const allAssets = await db
       .select({
         acquisitionDate: assets.acquisitionDate,
@@ -99,7 +90,7 @@ export async function GET(req: NextRequest) {
       })
       .from(assets)
       .leftJoin(assetCategories, eq(assets.categoryId, assetCategories.id))
-      .where(and(ne(assets.status, 'Obsolete'), whereClause));
+      .where(and(ne(assets.status, 'Obsolete'), ne(assets.status, 'Auctioned'), whereClause));
 
     const categoriesSet = new Set(allAssets.map((a) => a.categoryName || 'Unknown'));
     const categories = Array.from(categoriesSet);
@@ -113,14 +104,14 @@ export async function GET(req: NextRequest) {
       return entry;
     });
 
-    const now = new Date().getTime();
+    const now = Date.now();
     const msInYear = 1000 * 60 * 60 * 24 * 365.25;
 
     allAssets.forEach((asset) => {
       if (!asset.acquisitionDate) return;
       const ageYrs = (now - new Date(asset.acquisitionDate).getTime()) / msInYear;
       const cat = asset.categoryName || 'Unknown';
-      let bucketIdx = 3; // '5+ Yrs'
+      let bucketIdx = 3;
       if (ageYrs <= 1) bucketIdx = 0;
       else if (ageYrs <= 3) bucketIdx = 1;
       else if (ageYrs <= 5) bucketIdx = 2;

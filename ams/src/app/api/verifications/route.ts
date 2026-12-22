@@ -3,7 +3,15 @@ import { z } from 'zod';
 import { db } from '@/db';
 import { assets, assetVerifications, assetHistory, notifications, users } from '@/db/schema';
 import { eq, and, sql, like, or, count as countFn } from 'drizzle-orm';
-import { verifyAuth, unauthorizedResponse, forbiddenResponse } from '@/lib/auth-helper';
+import {
+  verifyAuth,
+  getScopeWhere,
+  isInCallerScope,
+  isValidUploadUrl,
+  clampPagination,
+  unauthorizedResponse,
+  forbiddenResponse,
+} from '@/lib/auth-helper';
 import { logAudit } from '@/lib/audit-helper';
 
 const createVerificationSchema = z.object({
@@ -14,33 +22,41 @@ const createVerificationSchema = z.object({
   latitude: z.string().optional().nullable(),
   longitude: z.string().optional().nullable(),
   verifiedAtStationId: z.number().optional().nullable(),
-  photoUrl: z.string().optional().nullable(),
+  photoUrl: z
+    .string()
+    .optional()
+    .nullable()
+    .refine((val) => !val || isValidUploadUrl(val), {
+      message: 'Photo URL must be a valid internal upload path (/api/uploads/...)',
+    }),
 });
 
 export async function GET(req: NextRequest) {
   try {
-    const caller = verifyAuth(req);
+    const caller = await verifyAuth(req);
     if (!caller) return unauthorizedResponse();
 
     const { searchParams } = new URL(req.url);
-    const page = parseInt(searchParams.get('page') || '1');
-    const limit = parseInt(searchParams.get('limit') || '15');
+    const { page, limit, offset } = clampPagination(searchParams.get('page'), searchParams.get('limit'), 15, 500);
     const search = searchParams.get('search') || '';
-    const offset = (page - 1) * limit;
+    const scope = getScopeWhere(caller);
 
     const conditions: any[] = [
-      sql`${assetVerifications.id} IN (SELECT MAX(id) FROM asset_verifications GROUP BY asset_id)`
+      sql`${assetVerifications.id} IN (SELECT MAX(id) FROM asset_verifications GROUP BY asset_id)`,
     ];
+    if (scope.regionId) conditions.push(eq(assets.regionId, scope.regionId));
+    if (scope.stationId) conditions.push(eq(assets.stationId, scope.stationId));
+
     if (search) {
       const term = `%${search}%`;
       conditions.push(or(like(assetVerifications.assetId, term), like(assets.name, term)));
     }
-    
+
     const statusFilter = searchParams.get('status');
     if (statusFilter) {
       conditions.push(eq(assetVerifications.status, statusFilter as any));
     }
-    
+
     const typeFilter = searchParams.get('verificationType');
     if (typeFilter) {
       conditions.push(eq(assetVerifications.verificationType, typeFilter as any));
@@ -88,7 +104,7 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   try {
-    const caller = verifyAuth(req);
+    const caller = await verifyAuth(req);
     if (!caller) return unauthorizedResponse();
     if (caller.role !== 'Super Admin' && caller.role !== 'Asset Officer') {
       return forbiddenResponse('Only Super Admins and Asset Officers can submit verification audits');
@@ -97,26 +113,39 @@ export async function POST(req: NextRequest) {
     const body = await req.json();
     const parsed = createVerificationSchema.safeParse(body);
     if (!parsed.success) {
-      return NextResponse.json({ message: 'Validation failed', errors: parsed.error.errors }, { status: 400 });
+      return NextResponse.json(
+        { message: parsed.error.errors[0]?.message || 'Validation failed', errors: parsed.error.errors },
+        { status: 400 }
+      );
     }
 
-    const { assetId, verificationType, status, comments, latitude, longitude, verifiedAtStationId, photoUrl } = parsed.data;
+    const { assetId, verificationType, status, comments, latitude, longitude, verifiedAtStationId, photoUrl } =
+      parsed.data;
 
-    // Fetch existing asset
     const [existing] = await db.select().from(assets).where(eq(assets.assetId, assetId)).limit(1);
     if (!existing) {
       return NextResponse.json({ message: 'Asset not found' }, { status: 404 });
+    }
+
+    if (!isInCallerScope(caller, { regionId: existing.regionId, stationId: existing.stationId })) {
+      return forbiddenResponse('Asset is outside your assigned region/station scope');
+    }
+
+    // Do not allow verifying retired/auctioned assets (prevents resurrecting status to Active)
+    if (existing.status === 'Obsolete' || existing.status === 'Auctioned') {
+      return NextResponse.json(
+        { message: `Cannot submit verification for ${existing.status} asset ${assetId}` },
+        { status: 409 }
+      );
     }
 
     const assetStatusMap: Partial<Record<'Verified' | 'Missing' | 'Damaged', 'Active' | 'Damaged'>> = {
       Verified: 'Active',
       Damaged: 'Damaged',
     };
-
     const targetAssetStatus = assetStatusMap[status];
 
     const result = await db.transaction(async (tx) => {
-      // 1. Insert Verification audit record
       const [inserted] = await tx.insert(assetVerifications).values({
         assetId,
         verificationType,
@@ -125,20 +154,19 @@ export async function POST(req: NextRequest) {
         latitude: latitude ?? null,
         longitude: longitude ?? null,
         verifiedAtStationId: verifiedAtStationId ?? null,
-        photoUrl: photoUrl ?? null,
+        photoUrl: photoUrl ? photoUrl.trim() : null,
         verifiedByUserId: caller.sub,
       });
 
-      // 2. Update Asset status and last verification date
       await tx
         .update(assets)
         .set({
           ...(targetAssetStatus ? { status: targetAssetStatus } : {}),
           lastVerificationDate: new Date(),
+          updatedAt: new Date(),
         })
         .where(eq(assets.assetId, assetId));
 
-      // 3. Insert History log
       let desc = `${verificationType} verification completed. Result: ${status}. ${comments || ''}`;
       if (verifiedAtStationId && existing.stationId !== verifiedAtStationId) {
         desc += ` [DISCREPANCY: Verified at a different station]`;
@@ -150,7 +178,6 @@ export async function POST(req: NextRequest) {
         userId: caller.sub,
       });
 
-      // 4. Create Notification if Missing or Damaged
       if (status === 'Missing' || status === 'Damaged') {
         await tx.insert(notifications).values({
           type: status === 'Missing' ? 'AssetMissing' : 'AssetUpdated',

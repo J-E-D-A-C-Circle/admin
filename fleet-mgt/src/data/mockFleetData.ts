@@ -1,4 +1,25 @@
-import { Station, Vehicle, MaintenanceLog, FuelLog, AssignmentLog, Driver, CMSData } from '../types/fleet';
+import {
+  Station,
+  Vehicle,
+  MaintenanceLog,
+  FuelLog,
+  AssignmentLog,
+  Driver,
+  CMSData,
+  TripLog,
+  SystemSettings,
+} from '../types/fleet';
+
+export const DEFAULT_SYSTEM_SETTINGS: SystemSettings = {
+  roadWorthyThreshold: 30,
+  insuranceThreshold: 30,
+  serviceReminderThreshold: 14,
+  serviceMonthsThreshold: 3,
+  serviceMileageThreshold: 5000,
+  adminName: 'System Admin',
+  adminBranch: 'DVLA Headquarters',
+  fuelPricePerLiter: 15,
+};
 
 export const DEFAULT_CMS_DATA: CMSData = {
   insuranceCompanies: [
@@ -6,7 +27,7 @@ export const DEFAULT_CMS_DATA: CMSData = {
     'SIC Insurance PLC',
     'Star Assurance Co. Ltd',
     'Vanguard Assurance Co. Ltd',
-    'Glico General Insurance Ltd'
+    'Glico General Insurance Ltd',
   ],
   vehicleDesignations: [
     'Pool Vehicle',
@@ -14,16 +35,9 @@ export const DEFAULT_CMS_DATA: CMSData = {
     'Staff Bus / Transport',
     'Operational / Patrol Unit',
     'Utility / Field Operations',
-    'Ambulance / Emergency Unit'
+    'Ambulance / Emergency Unit',
   ],
-  licenseClasses: [
-    'Class A',
-    'Class B',
-    'Class C',
-    'Class D',
-    'Class E',
-    'Class F'
-  ],
+  licenseClasses: ['Class A', 'Class B', 'Class C', 'Class D', 'Class E', 'Class F'],
   serviceTypes: [
     'Air Condition Service',
     'Engine Oil Change',
@@ -34,15 +48,16 @@ export const DEFAULT_CMS_DATA: CMSData = {
     'Suspension Overhaul',
     'Wheel Alignment & Balance',
     'Oxygen Sensor Replacement',
-    'Scheduled Inspection & Repair'
-  ]
+    'Scheduled Inspection & Repair',
+    'Road Worthy Inspection & Certification',
+  ],
 };
 
 export const STATIONS: Station[] = [
   { id: 'accra', name: 'Accra Central Hub', location: 'Greater Accra', code: 'ACC-01' },
   { id: 'kumasi', name: 'Kumasi Regional Station', location: 'Ashanti Region', code: 'KMS-02' },
   { id: 'tema', name: 'Tema Port Transit Station', location: 'Greater Accra', code: 'TMA-03' },
-  { id: 'takoradi', name: 'Takoradi Harbor Depot', location: 'Western Region', code: 'TKD-04' }
+  { id: 'takoradi', name: 'Takoradi Harbor Depot', location: 'Western Region', code: 'TKD-04' },
 ];
 
 export const INITIAL_VEHICLES: Vehicle[] = [
@@ -56,16 +71,16 @@ export const INITIAL_VEHICLES: Vehicle[] = [
     yearOfPurchase: 2022,
     designation: 'Operational / Patrol Unit',
     status: 'Active',
-    roadWorthyExpiry: '2026-09-15',
+    roadWorthyExpiry: '2027-09-15',
     stationId: 'accra',
     currentDriver: 'Emmanuel Osei',
     baseMileage: 42000,
     fuelCapacity: 80,
     insuranceCompany: 'Enterprise Insurance Co. Ltd',
     insurancePolicyNumber: 'POL-ENT-9021-2025',
-    insuranceExpiryDate: '2026-10-15',
-    lastServiceDate: '2026-05-12',
-    lastServiceMileage: 43500
+    insuranceExpiryDate: '2027-10-15',
+    lastServiceDate: '2026-10-12',
+    lastServiceMileage: 43500,
   },
   {
     id: '2',
@@ -77,16 +92,16 @@ export const INITIAL_VEHICLES: Vehicle[] = [
     yearOfPurchase: 2020,
     designation: 'Executive Transport',
     status: 'In Service',
-    roadWorthyExpiry: '2026-05-10', // EXPIRED
+    roadWorthyExpiry: '2026-05-10',
     stationId: 'kumasi',
     currentDriver: 'Kofi Mensah',
     baseMileage: 78000,
     fuelCapacity: 95,
     insuranceCompany: 'SIC Insurance PLC',
     insurancePolicyNumber: 'POL-SIC-8812-2025',
-    insuranceExpiryDate: '2026-06-01', // EXPIRED insurance alert
-    lastServiceDate: '2026-02-15', // Over 3 months ago!
-    lastServiceMileage: 75000 // 6,140 km driven since last service (over 5000 threshold!)
+    insuranceExpiryDate: '2026-06-01',
+    lastServiceDate: '2026-02-15',
+    lastServiceMileage: 75000,
   },
   {
     id: '3',
@@ -98,16 +113,16 @@ export const INITIAL_VEHICLES: Vehicle[] = [
     yearOfPurchase: 2023,
     designation: 'Utility / Field Operations',
     status: 'Maintenance',
-    roadWorthyExpiry: '2026-06-30', // EXPIRING SOON
+    roadWorthyExpiry: '2026-12-15',
     stationId: 'tema',
     currentDriver: 'Kwame Owusu',
     baseMileage: 25000,
     fuelCapacity: 80,
     insuranceCompany: 'Star Assurance Co. Ltd',
     insurancePolicyNumber: 'POL-STA-5541-2025',
-    insuranceExpiryDate: '2026-07-10', // Insurance expiring soon
-    lastServiceDate: '2026-06-02',
-    lastServiceMileage: 26150
+    insuranceExpiryDate: '2026-12-20',
+    lastServiceDate: '2026-10-02',
+    lastServiceMileage: 26150,
   },
   {
     id: '4',
@@ -119,16 +134,16 @@ export const INITIAL_VEHICLES: Vehicle[] = [
     yearOfPurchase: 2021,
     designation: 'Ambulance / Emergency Unit',
     status: 'Active',
-    roadWorthyExpiry: '2026-11-20',
+    roadWorthyExpiry: '2027-11-20',
     stationId: 'takoradi',
     currentDriver: 'Yaw Boateng',
     baseMileage: 105000,
     fuelCapacity: 70,
     insuranceCompany: 'Vanguard Assurance Co. Ltd',
     insurancePolicyNumber: 'POL-VNG-1129-2025',
-    insuranceExpiryDate: '2026-11-15',
-    lastServiceDate: '2026-03-20',
-    lastServiceMileage: 104000
+    insuranceExpiryDate: '2027-11-15',
+    lastServiceDate: '2026-09-20',
+    lastServiceMileage: 104000,
   },
   {
     id: '5',
@@ -140,16 +155,16 @@ export const INITIAL_VEHICLES: Vehicle[] = [
     yearOfPurchase: 2019,
     designation: 'Pool Vehicle',
     status: 'Out of Service',
-    roadWorthyExpiry: '2026-03-01', // EXPIRED
+    roadWorthyExpiry: '2026-03-01',
     stationId: 'accra',
     currentDriver: 'Unassigned (In Shop)',
     baseMileage: 142000,
     fuelCapacity: 75,
     insuranceCompany: 'Glico General Insurance Ltd',
     insurancePolicyNumber: 'POL-GLI-3302-2025',
-    insuranceExpiryDate: '2026-04-10', // EXPIRED insurance
+    insuranceExpiryDate: '2026-04-10',
     lastServiceDate: '2025-11-10',
-    lastServiceMileage: 135000
+    lastServiceMileage: 135000,
   },
   {
     id: '6',
@@ -161,16 +176,16 @@ export const INITIAL_VEHICLES: Vehicle[] = [
     yearOfPurchase: 2022,
     designation: 'Utility / Field Operations',
     status: 'Active',
-    roadWorthyExpiry: '2026-12-10',
+    roadWorthyExpiry: '2027-12-10',
     stationId: 'accra',
     currentDriver: 'Andrews Addo',
     baseMileage: 53000,
     fuelCapacity: 80,
     insuranceCompany: 'Enterprise Insurance Co. Ltd',
     insurancePolicyNumber: 'POL-ENT-7782-2025',
-    insuranceExpiryDate: '2026-12-05',
-    lastServiceDate: '2026-05-25',
-    lastServiceMileage: 54000
+    insuranceExpiryDate: '2027-12-05',
+    lastServiceDate: '2026-10-25',
+    lastServiceMileage: 54000,
   },
   {
     id: '7',
@@ -182,16 +197,16 @@ export const INITIAL_VEHICLES: Vehicle[] = [
     yearOfPurchase: 2021,
     designation: 'Staff Bus / Transport',
     status: 'Active',
-    roadWorthyExpiry: '2026-07-05', // EXPIRING SOON
+    roadWorthyExpiry: '2027-07-05',
     stationId: 'kumasi',
     currentDriver: 'Amma Serwaa',
     baseMileage: 61000,
     fuelCapacity: 50,
     insuranceCompany: 'SIC Insurance PLC',
     insurancePolicyNumber: 'POL-SIC-9910-2025',
-    insuranceExpiryDate: '2026-07-02',
-    lastServiceDate: '2026-06-08',
-    lastServiceMileage: 62280
+    insuranceExpiryDate: '2027-07-02',
+    lastServiceDate: '2026-10-08',
+    lastServiceMileage: 62280,
   },
   {
     id: '8',
@@ -203,17 +218,17 @@ export const INITIAL_VEHICLES: Vehicle[] = [
     yearOfPurchase: 2023,
     designation: 'Utility / Field Operations',
     status: 'Active',
-    roadWorthyExpiry: '2026-09-18',
+    roadWorthyExpiry: '2027-09-18',
     stationId: 'tema',
     currentDriver: 'Ebenezer Tetteh',
     baseMileage: 38000,
     fuelCapacity: 65,
     insuranceCompany: 'Star Assurance Co. Ltd',
     insurancePolicyNumber: 'POL-STA-4491-2025',
-    insuranceExpiryDate: '2026-09-10',
-    lastServiceDate: '2026-04-10',
-    lastServiceMileage: 36500
-  }
+    insuranceExpiryDate: '2027-09-10',
+    lastServiceDate: '2026-09-10',
+    lastServiceMileage: 36500,
+  },
 ];
 
 export const INITIAL_MAINTENANCE_LOGS: MaintenanceLog[] = [
@@ -226,7 +241,10 @@ export const INITIAL_MAINTENANCE_LOGS: MaintenanceLog[] = [
     notes: 'Standard synthetic oil replacement and oil filter check.',
     status: 'Completed',
     partsReplaced: ['Engine Oil', 'Oil Filter'],
-    otherWorkDone: 'Checked tire pressure and refilled windshield fluid.'
+    otherWorkDone: 'Checked tire pressure and refilled windshield fluid.',
+    odometerReading: 43500,
+    vendorName: 'DVLA Central Workshop',
+    invoiceRef: 'INV-2026-0112',
   },
   {
     id: 'm2',
@@ -237,7 +255,10 @@ export const INITIAL_MAINTENANCE_LOGS: MaintenanceLog[] = [
     notes: 'Flushed AC refrigerant gas and replaced cabin pollen filter.',
     status: 'Completed',
     partsReplaced: ['Cabin AC Filter'],
-    otherWorkDone: 'Sanitized ventilation ductwork.'
+    otherWorkDone: 'Sanitized ventilation ductwork.',
+    odometerReading: 43510,
+    vendorName: 'CoolAir Auto Ghana',
+    invoiceRef: 'INV-2026-0118',
   },
   {
     id: 'm3',
@@ -247,7 +268,10 @@ export const INITIAL_MAINTENANCE_LOGS: MaintenanceLog[] = [
     cost: 550,
     notes: 'Front brake pads were completely worn out. Installed heavy-duty ceramics.',
     status: 'Completed',
-    partsReplaced: ['Brakes']
+    partsReplaced: ['Brakes'],
+    odometerReading: 79000,
+    vendorName: 'Kumasi Fleet Auto Care',
+    invoiceRef: 'INV-2026-0094',
   },
   {
     id: 'm4',
@@ -257,7 +281,10 @@ export const INITIAL_MAINTENANCE_LOGS: MaintenanceLog[] = [
     cost: 950,
     notes: 'Replaced failing lead-acid battery with new maintenance-free Varta battery.',
     status: 'Completed',
-    partsReplaced: ['Battery']
+    partsReplaced: ['Battery'],
+    odometerReading: 79000,
+    vendorName: 'Kumasi Fleet Auto Care',
+    invoiceRef: 'INV-2026-0095',
   },
   {
     id: 'm5',
@@ -267,17 +294,21 @@ export const INITIAL_MAINTENANCE_LOGS: MaintenanceLog[] = [
     cost: 150,
     notes: 'Cleaned cabin filter and replaced primary engine air filter.',
     status: 'Completed',
-    partsReplaced: ['Air Filter']
+    partsReplaced: ['Air Filter'],
+    odometerReading: 26150,
+    vendorName: 'Tema Transit Garage',
+    invoiceRef: 'INV-2026-0141',
   },
   {
     id: 'm6',
     vehicleId: '3',
-    serviceDate: '2026-06-25',
+    serviceDate: '2026-12-05',
     serviceType: 'Scheduled Inspection & Repair',
     cost: 1200,
     notes: 'Transmission fluid flush and check minor oil leak.',
-    status: 'Pending',
-    partsReplaced: []
+    status: 'Scheduled',
+    partsReplaced: [],
+    vendorName: 'Tema Transit Garage',
   },
   {
     id: 'm7',
@@ -287,7 +318,10 @@ export const INITIAL_MAINTENANCE_LOGS: MaintenanceLog[] = [
     cost: 650,
     notes: 'Solved Check Engine Light issue by swapping sensor 1.',
     status: 'Completed',
-    partsReplaced: ['Oxygen Sensor']
+    partsReplaced: ['Oxygen Sensor'],
+    odometerReading: 105100,
+    vendorName: 'Western Auto Diagnostics',
+    invoiceRef: 'INV-2026-0077',
   },
   {
     id: 'm8',
@@ -297,7 +331,8 @@ export const INITIAL_MAINTENANCE_LOGS: MaintenanceLog[] = [
     cost: 3200,
     notes: 'Rebuild rear leaf springs and swap shock absorbers. Overdue repair.',
     status: 'Pending',
-    partsReplaced: []
+    partsReplaced: [],
+    vendorName: 'DVLA Central Workshop',
   },
   {
     id: 'm9',
@@ -307,7 +342,10 @@ export const INITIAL_MAINTENANCE_LOGS: MaintenanceLog[] = [
     cost: 500,
     notes: 'Recharged compressor gas and replaced AC belt.',
     status: 'Completed',
-    partsReplaced: ['AC Compressor Belt']
+    partsReplaced: ['AC Compressor Belt'],
+    odometerReading: 54100,
+    vendorName: 'CoolAir Auto Ghana',
+    invoiceRef: 'INV-2026-0133',
   },
   {
     id: 'm10',
@@ -317,45 +355,42 @@ export const INITIAL_MAINTENANCE_LOGS: MaintenanceLog[] = [
     cost: 250,
     notes: 'Adjusted alignment after driver reported slight pull to the left.',
     status: 'Completed',
-    partsReplaced: []
-  }
+    partsReplaced: [],
+    odometerReading: 62280,
+    vendorName: 'Kumasi Tire Center',
+    invoiceRef: 'INV-2026-0155',
+  },
 ];
 
 export const INITIAL_FUEL_LOGS: FuelLog[] = [
-  // GP-201-22 (Vehicle 1)
   { id: 'f1', vehicleId: '1', date: '2026-04-05', liters: 70, cost: 1050, odometerReading: 42350 },
   { id: 'f2', vehicleId: '1', date: '2026-04-22', liters: 68, cost: 1020, odometerReading: 42920 },
   { id: 'f3', vehicleId: '1', date: '2026-05-08', liters: 72, cost: 1080, odometerReading: 43510 },
   { id: 'f4', vehicleId: '1', date: '2026-05-24', liters: 70, cost: 1050, odometerReading: 44095 },
   { id: 'f5', vehicleId: '1', date: '2026-06-05', liters: 75, cost: 1125, odometerReading: 44715 },
 
-  // GV-405-20 (Vehicle 2)
   { id: 'f6', vehicleId: '2', date: '2026-04-10', liters: 85, cost: 1275, odometerReading: 78500 },
   { id: 'f7', vehicleId: '2', date: '2026-04-28', liters: 80, cost: 1200, odometerReading: 79150 },
   { id: 'f8', vehicleId: '2', date: '2026-05-12', liters: 88, cost: 1320, odometerReading: 79850 },
   { id: 'f9', vehicleId: '2', date: '2026-05-30', liters: 82, cost: 1230, odometerReading: 80480 },
   { id: 'f10', vehicleId: '2', date: '2026-06-09', liters: 85, cost: 1275, odometerReading: 81140 },
 
-  // GP-880-23 (Vehicle 3)
   { id: 'f11', vehicleId: '3', date: '2026-05-01', liters: 65, cost: 975, odometerReading: 25100 },
   { id: 'f12', vehicleId: '3', date: '2026-05-18', liters: 62, cost: 930, odometerReading: 25620 },
   { id: 'f13', vehicleId: '3', date: '2026-06-01', liters: 64, cost: 960, odometerReading: 26150 },
 
-  // GV-112-21 (Vehicle 4)
   { id: 'f14', vehicleId: '4', date: '2026-04-12', liters: 60, cost: 900, odometerReading: 105400 },
   { id: 'f15', vehicleId: '4', date: '2026-05-02', liters: 58, cost: 870, odometerReading: 105950 },
   { id: 'f16', vehicleId: '4', date: '2026-05-20', liters: 62, cost: 930, odometerReading: 106520 },
   { id: 'f17', vehicleId: '4', date: '2026-06-07', liters: 60, cost: 900, odometerReading: 107080 },
 
-  // GV-220-22 (Vehicle 6)
   { id: 'f18', vehicleId: '6', date: '2026-04-15', liters: 68, cost: 1020, odometerReading: 53500 },
   { id: 'f19', vehicleId: '6', date: '2026-05-10', liters: 72, cost: 1080, odometerReading: 54100 },
   { id: 'f20', vehicleId: '6', date: '2026-06-01', liters: 70, cost: 1050, odometerReading: 54680 },
 
-  // GP-315-21 (Vehicle 7)
   { id: 'f21', vehicleId: '7', date: '2026-04-20', liters: 40, cost: 600, odometerReading: 61350 },
   { id: 'f22', vehicleId: '7', date: '2026-05-15', liters: 42, cost: 630, odometerReading: 61820 },
-  { id: 'f23', vehicleId: '7', date: '2026-06-02', liters: 41, cost: 615, odometerReading: 62280 }
+  { id: 'f23', vehicleId: '7', date: '2026-06-02', liters: 41, cost: 615, odometerReading: 62280 },
 ];
 
 export const INITIAL_ASSIGNMENT_LOGS: AssignmentLog[] = [
@@ -366,15 +401,66 @@ export const INITIAL_ASSIGNMENT_LOGS: AssignmentLog[] = [
   { id: 'a5', vehicleId: '5', date: '2026-05-20', driverName: 'Unassigned (In Shop)', stationId: 'accra', notes: 'Initial registry allocation.' },
   { id: 'a6', vehicleId: '6', date: '2026-05-22', driverName: 'Andrews Addo', stationId: 'accra', notes: 'Initial registry allocation.' },
   { id: 'a7', vehicleId: '7', date: '2026-05-25', driverName: 'Amma Serwaa', stationId: 'kumasi', notes: 'Initial registry allocation.' },
-  { id: 'a8', vehicleId: '8', date: '2026-05-28', driverName: 'Ebenezer Tetteh', stationId: 'tema', notes: 'Initial registry allocation.' }
+  { id: 'a8', vehicleId: '8', date: '2026-05-28', driverName: 'Ebenezer Tetteh', stationId: 'tema', notes: 'Initial registry allocation.' },
 ];
 
 export const INITIAL_DRIVERS: Driver[] = [
-  { id: 'd1', name: 'Emmanuel Osei', licenseNumber: 'DL-2022091', phone: '0244112233', email: 'emmanuel@dvla.gov.gh', licenseClass: 'Class C', stationId: 'accra' },
-  { id: 'd2', name: 'Kofi Mensah', licenseNumber: 'DL-2020188', phone: '0205889900', email: 'kofi.mensah@dvla.gov.gh', licenseClass: 'Class D', stationId: 'kumasi' },
-  { id: 'd3', name: 'Kwame Owusu', licenseNumber: 'DL-2023012', phone: '0277884433', email: 'kowusu@dvla.gov.gh', licenseClass: 'Class C', stationId: 'tema' },
-  { id: 'd4', name: 'Yaw Boateng', licenseNumber: 'DL-2021054', phone: '0555667788', email: 'yboateng@dvla.gov.gh', licenseClass: 'Class E', stationId: 'takoradi' },
-  { id: 'd5', name: 'Andrews Addo', licenseNumber: 'DL-2022415', phone: '0243123456', email: 'a.addo@dvla.gov.gh', licenseClass: 'Class B', stationId: 'accra' },
-  { id: 'd6', name: 'Amma Serwaa', licenseNumber: 'DL-2021889', phone: '0202998877', email: 'aserwaa@dvla.gov.gh', licenseClass: 'Class B', stationId: 'kumasi' },
-  { id: 'd7', name: 'Ebenezer Tetteh', licenseNumber: 'DL-2023901', phone: '0544556677', email: 'etetteh@dvla.gov.gh', licenseClass: 'Class C', stationId: 'tema' }
+  { id: 'd1', name: 'Emmanuel Osei', licenseNumber: 'DL-2022091', phone: '0244112233', email: 'emmanuel@dvla.gov.gh', licenseClass: 'Class C', stationId: 'accra', licenseExpiry: '2028-04-15', medicalCertExpiry: '2027-08-20', status: 'Active' },
+  { id: 'd2', name: 'Kofi Mensah', licenseNumber: 'DL-2020188', phone: '0205889900', email: 'kofi.mensah@dvla.gov.gh', licenseClass: 'Class D', stationId: 'kumasi', licenseExpiry: '2026-10-15', medicalCertExpiry: '2027-03-10', status: 'Active' },
+  { id: 'd3', name: 'Kwame Owusu', licenseNumber: 'DL-2023012', phone: '0277884433', email: 'kowusu@dvla.gov.gh', licenseClass: 'Class C', stationId: 'tema', licenseExpiry: '2026-12-12', medicalCertExpiry: '2027-06-30', status: 'Active' },
+  { id: 'd4', name: 'Yaw Boateng', licenseNumber: 'DL-2021054', phone: '0555667788', email: 'yboateng@dvla.gov.gh', licenseClass: 'Class E', stationId: 'takoradi', licenseExpiry: '2028-01-25', medicalCertExpiry: '2026-12-10', status: 'Active' },
+  { id: 'd5', name: 'Andrews Addo', licenseNumber: 'DL-2022415', phone: '0243123456', email: 'a.addo@dvla.gov.gh', licenseClass: 'Class B', stationId: 'accra', licenseExpiry: '2027-11-01', medicalCertExpiry: '2027-11-01', status: 'Active' },
+  { id: 'd6', name: 'Amma Serwaa', licenseNumber: 'DL-2021889', phone: '0202998877', email: 'aserwaa@dvla.gov.gh', licenseClass: 'Class B', stationId: 'kumasi', licenseExpiry: '2028-03-18', medicalCertExpiry: '2027-09-12', status: 'Active' },
+  { id: 'd7', name: 'Ebenezer Tetteh', licenseNumber: 'DL-2023901', phone: '0544556677', email: 'etetteh@dvla.gov.gh', licenseClass: 'Class C', stationId: 'tema', licenseExpiry: '2027-09-30', medicalCertExpiry: '2027-05-15', status: 'Active' },
+];
+
+export const INITIAL_TRIP_LOGS: TripLog[] = [
+  {
+    id: 't1',
+    vehicleId: '1',
+    driverName: 'Emmanuel Osei',
+    purpose: 'Regional Licensing Inspection & Compliance Audit',
+    origin: 'DVLA HQ Accra',
+    destination: 'Tema Regional Office',
+    requestingDepartment: 'Operations & Compliance',
+    authorizingOfficer: 'Manager Transport',
+    departureTime: '2026-11-20T08:15',
+    returnTime: '2026-11-20T16:40',
+    startOdometer: 44715,
+    endOdometer: 44802,
+    distanceKm: 87,
+    status: 'Completed',
+    notes: 'Completed inspection smoothly with zero incident.',
+  },
+  {
+    id: 't2',
+    vehicleId: '2',
+    driverName: 'Kofi Mensah',
+    purpose: 'Executive Transport for Ashanti Regional Director',
+    origin: 'Kumasi Regional Station',
+    destination: 'Sunyani Zonal Office',
+    requestingDepartment: 'Executive Directorate',
+    authorizingOfficer: 'Assistant Manager',
+    departureTime: '2026-11-24T07:30',
+    startOdometer: 81140,
+    status: 'In Progress',
+    notes: 'Two-day official stakeholder engagement.',
+  },
+  {
+    id: 't3',
+    vehicleId: '6',
+    driverName: 'Andrews Addo',
+    purpose: 'Number Plate Consignment Delivery',
+    origin: 'Accra Central Hub',
+    destination: 'Koforidua Station',
+    requestingDepartment: 'Logistics & Stores',
+    authorizingOfficer: 'Fleet Manager',
+    departureTime: '2026-11-22T09:00',
+    returnTime: '2026-11-22T15:10',
+    startOdometer: 54680,
+    endOdometer: 54856,
+    distanceKm: 176,
+    status: 'Completed',
+    notes: 'All 420 plate sets signed off by Koforidua storekeeper.',
+  },
 ];

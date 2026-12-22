@@ -1,6 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
 import fs from 'fs';
-import path from 'path';
 import { and, desc, eq, like, ne } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/mysql-core';
 import { db } from '@/db';
@@ -18,8 +17,9 @@ import {
   toMoneyString,
   type EmsAuth,
 } from '@/lib/ems-server';
-import { validateDispatchInput, RECEIPT_DIR } from '@/lib/ems-dispatch-input';
+import { validateDispatchInput, resolveReceiptPath } from '@/lib/ems-dispatch-input';
 import { monthLabel, formatGHS, toDateInputValue } from '@/lib/ems-constants';
+import { ensureCmsSchema } from '@/lib/ensureCmsSchema';
 
 const d = s.emsDispatches;
 
@@ -45,7 +45,8 @@ export async function GET(req: NextRequest, { params }: Ctx) {
     if (a instanceof NextResponse) return a;
 
     const { id } = await params;
-    const row = await getScopedDispatch(parseInt(id), a.stationScope);
+    const dispatchId = Number(id);
+    const row = await getScopedDispatch(dispatchId, a.stationScope);
     if (!row) return NextResponse.json({ message: 'Dispatch record not found' }, { status: 404 });
 
     const creator = alias(s.users, 'creator');
@@ -93,8 +94,11 @@ export async function PUT(req: NextRequest, { params }: Ctx) {
     const a = emsAuth(req, (p) => p.canEditDispatch, 'Only Admin Officers can edit dispatch records');
     if (a instanceof NextResponse) return a;
 
+    await ensureCmsSchema();
+
     const { id } = await params;
-    const row = await getScopedDispatch(parseInt(id), a.stationScope);
+    const dispatchId = Number(id);
+    const row = await getScopedDispatch(dispatchId, a.stationScope);
     if (!row) return NextResponse.json({ message: 'Dispatch record not found' }, { status: 404 });
 
     const flags = await computeFlags(row, a);
@@ -186,7 +190,11 @@ export async function PUT(req: NextRequest, { params }: Ctx) {
     }
 
     if (receiptChanged && row.receiptFile) {
-      try { fs.unlinkSync(path.join(RECEIPT_DIR, row.receiptFile)); } catch { /* old file already gone */ }
+      try {
+        fs.unlinkSync(resolveReceiptPath(row.receiptFile));
+      } catch {
+        /* old file already gone */
+      }
     }
 
     const summary = changes.length ? changes.join('; ') : 'no field changes';

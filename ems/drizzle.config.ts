@@ -5,6 +5,6 @@ export default {
   out: './drizzle',
   dialect: 'mysql',
   dbCredentials: {
-    url: process.env.DATABASE_URL || 'mysql://ems_user:ems_password@localhost:3308/ems_db',
+    url: process.env.DATABASE_URL || 'mysql://ems_user:ems_password@localhost:3310/ems_db',
   },
 } satisfies Config;

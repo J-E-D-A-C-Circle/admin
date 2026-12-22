@@ -4,19 +4,19 @@ services:
     container_name: ems-mysql
     restart: always
     environment:
-      MYSQL_ROOT_PASSWORD: ems_root_password
-      MYSQL_DATABASE: ems_db
-      MYSQL_USER: ems_user
-      MYSQL_PASSWORD: ems_password
+      MYSQL_ROOT_PASSWORD: ${EMS_DB_ROOT_PASSWORD:-ems_root_password}
+      MYSQL_DATABASE: ${EMS_DB_NAME:-ems_db}
+      MYSQL_USER: ${EMS_DB_USER:-ems_user}
+      MYSQL_PASSWORD: ${EMS_DB_PASSWORD:-ems_password}
     ports:
-      - '3310:3306'
+      - '127.0.0.1:3310:3306'
     volumes:
       - ems_mysql_data:/var/lib/mysql
       - ./src/db/init.sql:/docker-entrypoint-initdb.d/01_init.sql:ro
     networks:
       - ems-network
     healthcheck:
-      test: [ "CMD-SHELL", "mysqladmin ping -h localhost -u $$MYSQL_USER -p$$MYSQL_PASSWORD" ]
+      test: ["CMD-SHELL", "mysqladmin ping -h localhost -u $$MYSQL_USER -p$$MYSQL_PASSWORD"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -25,13 +25,14 @@ services:
   ems-phpmyadmin:
     image: phpmyadmin/phpmyadmin
     container_name: ems-phpmyadmin
+    profiles: ["tools"]
     restart: always
     ports:
-      - '8082:80'
+      - '127.0.0.1:8082:80'
     environment:
       - PMA_HOST=ems-db
-      - PMA_USER=ems_user
-      - PMA_PASSWORD=ems_password
+      - PMA_USER=${EMS_DB_USER:-ems_user}
+      - PMA_PASSWORD=${EMS_DB_PASSWORD:-ems_password}
     depends_on:
       ems-db:
         condition: service_healthy
@@ -48,12 +49,20 @@ services:
       - '3002:3002'
     environment:
       - HOSTNAME=0.0.0.0
-      - DATABASE_URL=mysql://ems_user:ems_password@ems-db:3306/ems_db
-      - JWT_SECRET=dvla-ghana-post-ems-expenditure-jwt-secret-key-2026-standalone
+      - DATABASE_URL=mysql://${EMS_DB_USER:-ems_user}:${EMS_DB_PASSWORD:-ems_password}@ems-db:3306/${EMS_DB_NAME:-ems_db}
+      - JWT_SECRET=${EMS_JWT_SECRET:-${JWT_SECRET:-dvla-ghana-post-ems-expenditure-jwt-secret-key-2026-standalone}}
+      - COOKIE_SECURE=${COOKIE_SECURE:-false}
+      - UPLOAD_DIR=/app/uploads/ems
       - PORT=3002
       - NODE_ENV=production
     volumes:
       - ems_uploads:/app/uploads
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3002/login || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 25s
     depends_on:
       ems-db:
         condition: service_healthy
@@ -67,7 +76,9 @@ services:
     container_name: ems-db-backup
     restart: always
     environment:
-      MYSQL_PWD: ems_password
+      MYSQL_PWD: ${EMS_DB_PASSWORD:-ems_password}
+      EMS_DB_USER: ${EMS_DB_USER:-ems_user}
+      EMS_DB_NAME: ${EMS_DB_NAME:-ems_db}
     volumes:
       - ./backups:/backups
     depends_on:
@@ -75,12 +86,12 @@ services:
         condition: service_healthy
     networks:
       - ems-network
-    entrypoint: [ "/bin/sh", "-c" ]
+    entrypoint: ["/bin/sh", "-c"]
     command:
       - |
         while true; do
           f=/backups/ems_db_$$(date +%Y%m%d_%H%M%S).sql.gz
-          if mysqldump -h ems-db -u ems_user --single-transaction --no-tablespaces ems_db | gzip > $$f; then
+          if mysqldump -h ems-db -u "$$EMS_DB_USER" --single-transaction --no-tablespaces "$$EMS_DB_NAME" | gzip > $$f; then
             echo "EMS Backup written: $$f"
           else
             echo "EMS Backup FAILED" >&2

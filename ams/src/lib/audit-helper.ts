@@ -1,6 +1,7 @@
 import { db } from '@/db';
 import * as schema from '@/db/schema';
 import { NextRequest } from 'next/server';
+import { extractClientIp } from '@/lib/auth-helper';
 
 export async function logAudit(
   action: string,
@@ -9,13 +10,13 @@ export async function logAudit(
   affectedRecord?: string
 ): Promise<void> {
   try {
-    // Get IP address from headers
-    const ip = req.headers.get('x-forwarded-for') || '0.0.0.0';
+    const ip = extractClientIp(req);
+    const safeRecord = affectedRecord ? affectedRecord.slice(0, 255) : null;
     await db.insert(schema.auditLogs).values({
-      action,
+      action: action.slice(0, 255),
       userId,
       ipAddress: ip,
-      affectedRecord: affectedRecord || null,
+      affectedRecord: safeRecord,
     });
   } catch (err) {
     console.error('Audit logging failed:', err);

@@ -3,9 +3,10 @@
 import React, { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { api } from '@/lib/api';
-import { formatDate, calcDepreciation } from '@/lib/utils';
+import { formatDate, calcDepreciation, sanitizeCsvCell } from '@/lib/utils';
 import {
   Search,
+  Download,
   Filter,
   Eye,
   Edit,
@@ -45,10 +46,13 @@ export default function AssetsPage() {
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState('');
+  const [appliedSearch, setAppliedSearch] = useState('');
   const [status, setStatus] = useState('');
   const [categoryId, setCategoryId] = useState('');
   const [regionId, setRegionId] = useState('');
   const [stationId, setStationId] = useState('');
+  const [filtersInitialized, setFiltersInitialized] = useState(false);
+  const [exportingCsv, setExportingCsv] = useState(false);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [showBulkEditModal, setShowBulkEditModal] = useState(false);
   const [bulkDepartmentId, setBulkDepartmentId] = useState('');
@@ -83,6 +87,11 @@ export default function AssetsPage() {
   const [editDescription, setEditDescription] = useState('');
   const [editLicensePlate, setEditLicensePlate] = useState('');
   const [editEngineNumber, setEditEngineNumber] = useState('');
+  const [editSubLocation, setEditSubLocation] = useState('');
+  const [editWarrantyExpiry, setEditWarrantyExpiry] = useState('');
+  const [editInsuranceExpiry, setEditInsuranceExpiry] = useState('');
+  const [editRoadworthyExpiry, setEditRoadworthyExpiry] = useState('');
+  const [editCalibrationDueDate, setEditCalibrationDueDate] = useState('');
   const [updateError, setUpdateError] = useState('');
   const [updateSuccess, setUpdateSuccess] = useState('');
 
@@ -108,6 +117,8 @@ export default function AssetsPage() {
   const [maintServiceDate, setMaintServiceDate] = useState(new Date().toISOString().split('T')[0]);
   const [maintNextDueDate, setMaintNextDueDate] = useState('');
   const [maintOdometer, setMaintOdometer] = useState('');
+  const [maintVendorName, setMaintVendorName] = useState('');
+  const [maintRepairCost, setMaintRepairCost] = useState('');
   const [maintNotes, setMaintNotes] = useState('');
   const [maintError, setMaintError] = useState('');
   const [maintSuccess, setMaintSuccess] = useState('');
@@ -122,17 +133,25 @@ export default function AssetsPage() {
   const [limit, setLimit] = useState(20);
 
   // Load assets and lookups
-  const loadAssets = async () => {
+  const loadAssets = async (override?: {
+    search?: string;
+    status?: string;
+    categoryId?: string;
+    regionId?: string;
+    stationId?: string;
+    page?: number;
+    limit?: number;
+  }) => {
     setLoading(true);
     try {
       const res = await api.getAssets({
-        search,
-        status,
-        categoryId,
-        regionId,
-        stationId,
-        page,
-        limit,
+        search: override?.search !== undefined ? override.search : appliedSearch,
+        status: override?.status !== undefined ? override.status : status,
+        categoryId: override?.categoryId !== undefined ? override.categoryId : categoryId,
+        regionId: override?.regionId !== undefined ? override.regionId : regionId,
+        stationId: override?.stationId !== undefined ? override.stationId : stationId,
+        page: override?.page !== undefined ? override.page : page,
+        limit: override?.limit !== undefined ? override.limit : limit,
       });
       setAssets(res.data);
       setTotal(res.total);
@@ -144,11 +163,31 @@ export default function AssetsPage() {
   };
 
   useEffect(() => {
+    if (!filtersInitialized) return;
     setSelectedIds([]);
     loadAssets();
-  }, [page, limit, status, categoryId, regionId, stationId]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [filtersInitialized, page, limit, appliedSearch, status, categoryId, regionId, stationId]);
 
   useEffect(() => {
+    if (typeof window !== 'undefined') {
+      const params = new URLSearchParams(window.location.search);
+      const qSearch = params.get('search') || '';
+      const qStatus = params.get('status') || '';
+      const qCategory = params.get('categoryId') || '';
+      const qRegion = params.get('regionId') || '';
+      const qStation = params.get('stationId') || '';
+      if (qSearch) {
+        setSearch(qSearch);
+        setAppliedSearch(qSearch);
+      }
+      if (qStatus) setStatus(qStatus);
+      if (qCategory) setCategoryId(qCategory);
+      if (qRegion) setRegionId(qRegion);
+      if (qStation) setStationId(qStation);
+    }
+    setFiltersInitialized(true);
+
     const fetchLookups = async () => {
       try {
         const data = await api.getLookups();
@@ -160,10 +199,11 @@ export default function AssetsPage() {
     };
     fetchLookups();
 
-    // Check user role
     const u = localStorage.getItem('dams_user');
     if (u) {
-      setUserRole(JSON.parse(u).role);
+      try {
+        setUserRole(JSON.parse(u).role || '');
+      } catch {}
     }
   }, []);
 
@@ -224,11 +264,14 @@ export default function AssetsPage() {
       setEditEngineNumber(asset.engineNumber || '');
       setEditDescription(asset.description || '');
       setEditPurchaseValue(asset.purchaseValue || '');
+      setEditSubLocation(asset.subLocation || '');
+      setEditWarrantyExpiry(asset.warrantyExpiry ? String(asset.warrantyExpiry).slice(0, 10) : '');
+      setEditInsuranceExpiry(asset.insuranceExpiry ? String(asset.insuranceExpiry).slice(0, 10) : '');
+      setEditRoadworthyExpiry(asset.roadworthyExpiry ? String(asset.roadworthyExpiry).slice(0, 10) : '');
+      setEditCalibrationDueDate(asset.calibrationDueDate ? String(asset.calibrationDueDate).slice(0, 10) : '');
 
-      // Fetch maintenance logs if vehicle
-      if (asset.categoryName === 'Vehicles') {
-        loadMaintenanceLogs(assetId);
-      }
+      // Fetch maintenance logs for all equipment categories
+      loadMaintenanceLogs(assetId);
     } catch (err) {
       console.error('Error loading asset details:', err);
     } finally {
@@ -297,12 +340,16 @@ export default function AssetsPage() {
         serviceType: maintServiceType,
         serviceDate: maintServiceDate,
         nextServiceDueDate: maintNextDueDate || null,
-        odometerReading: maintOdometer ? parseInt(maintOdometer) : null,
+        odometerReading: maintOdometer ? parseInt(maintOdometer, 10) : null,
+        vendorName: maintVendorName.trim() || null,
+        repairCostGhs: maintRepairCost ? maintRepairCost : null,
         serviceNotes: maintNotes || null,
       });
 
       setMaintSuccess('Maintenance service logged successfully!');
       setMaintOdometer('');
+      setMaintVendorName('');
+      setMaintRepairCost('');
       setMaintNotes('');
       setMaintNextDueDate('');
 
@@ -346,26 +393,77 @@ export default function AssetsPage() {
     }
   };
 
-  const exportCsv = () => {
-    const headers = ['Asset ID', 'Name', 'Serial Number', 'Category', 'Station', 'Status'];
-    const rows = assets.map(a => [
-      a.assetId,
-      `"${a.name || ''}"`,
-      `"${a.serialNumber || ''}"`,
-      `"${a.categoryName || ''}"`,
-      `"${a.stationName || ''}"`,
-      a.status
-    ]);
-    const csvContent = "data:text/csv;charset=utf-8," 
-      + headers.join(',') + '\n' 
-      + rows.map(e => e.join(',')).join('\n');
-    const encodedUri = encodeURI(csvContent);
-    const link = document.createElement('a');
-    link.setAttribute('href', encodedUri);
-    link.setAttribute('download', `assets_export_${new Date().getTime()}.csv`);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
+  const exportCsv = async () => {
+    setExportingCsv(true);
+    try {
+      const allRows: any[] = [];
+      let currentPage = 1;
+      const batchLimit = 500;
+      let totalExpected = 0;
+
+      do {
+        const res = await api.getAssets({
+          search: appliedSearch,
+          status,
+          categoryId,
+          regionId,
+          stationId,
+          page: currentPage,
+          limit: batchLimit,
+        });
+        const chunk = res.data || [];
+        allRows.push(...chunk);
+        totalExpected = res.total || allRows.length;
+        currentPage++;
+        if (chunk.length < batchLimit) break;
+      } while (allRows.length < totalExpected && currentPage <= 50);
+
+      const headers = [
+        'Asset ID',
+        'Name',
+        'Serial Number',
+        'Category',
+        'Subcategory',
+        'Region',
+        'Station',
+        'Department',
+        'Sub-Location',
+        'Custodian',
+        'Purchase Value (GHS)',
+        'Status',
+        'Acquisition Date',
+      ];
+      const rows = allRows.map((a) => [
+        sanitizeCsvCell(a.assetId),
+        sanitizeCsvCell(a.name),
+        sanitizeCsvCell(a.serialNumber),
+        sanitizeCsvCell(a.categoryName),
+        sanitizeCsvCell(a.subcategoryName),
+        sanitizeCsvCell(a.regionName),
+        sanitizeCsvCell(a.stationName),
+        sanitizeCsvCell(a.departmentName),
+        sanitizeCsvCell(a.subLocation),
+        sanitizeCsvCell(a.assignedEmployeeName || 'Unassigned'),
+        sanitizeCsvCell(a.purchaseValue ?? ''),
+        sanitizeCsvCell(a.status),
+        sanitizeCsvCell(a.acquisitionDate ? new Date(a.acquisitionDate).toISOString().split('T')[0] : ''),
+      ]);
+
+      const csvBody = [headers.map(sanitizeCsvCell).join(','), ...rows.map((r) => r.join(','))].join('\n');
+      const blob = new Blob([csvBody], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `assets_export_${new Date().toISOString().split('T')[0]}.csv`;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      console.error('Failed to export CSV:', err);
+    } finally {
+      setExportingCsv(false);
+    }
   };
 
   const openDrawerToEdit = async (assetId: string) => {
@@ -436,6 +534,11 @@ export default function AssetsPage() {
         engineNumber: drawerAsset.categoryName === 'Vehicles' ? editEngineNumber || null : null,
         purchaseValue: editPurchaseValue || null,
         description: editDescription || null,
+        subLocation: editSubLocation.trim() || null,
+        warrantyExpiry: editWarrantyExpiry || null,
+        insuranceExpiry: editInsuranceExpiry || null,
+        roadworthyExpiry: editRoadworthyExpiry || null,
+        calibrationDueDate: editCalibrationDueDate || null,
         status: updateStatus,
         assignedEmployeeId: updateEmployeeId ? parseInt(updateEmployeeId) : null,
       });
@@ -521,15 +624,20 @@ export default function AssetsPage() {
     }
   };
 
-  const hasActiveFilters = Boolean(search || categoryId || regionId || stationId || status);
+  const hasActiveFilters = Boolean(search || appliedSearch || categoryId || regionId || stationId || status);
 
   const resetFilters = () => {
     setSearch('');
+    setAppliedSearch('');
     setCategoryId('');
     setRegionId('');
     setStationId('');
     setStatus('');
     setPage(1);
+    if (typeof window !== 'undefined' && window.location.search) {
+      window.history.replaceState({}, '', '/assets');
+    }
+    loadAssets({ search: '', categoryId: '', regionId: '', stationId: '', status: '', page: 1 });
   };
 
   const totalPages = Math.ceil(total / limit);
@@ -553,11 +661,16 @@ export default function AssetsPage() {
           <Button
             variant="outline"
             size="sm"
-            onClick={exportCsv}
+            disabled={exportingCsv}
+            onClick={() => void exportCsv()}
             className="flex items-center space-x-1.5"
           >
-            <Search className="w-3.5 h-3.5 text-slate-400" />
-            <span>Export CSV</span>
+            {exportingCsv ? (
+              <Loader2 className="w-3.5 h-3.5 animate-spin text-amber-500" />
+            ) : (
+              <Download className="w-3.5 h-3.5 text-slate-400" />
+            )}
+            <span>{exportingCsv ? 'Exporting...' : 'Export CSV'}</span>
           </Button>
 
           <Button
@@ -662,10 +775,18 @@ export default function AssetsPage() {
             </span>
             <input
               type="text"
-              placeholder="Search assets..."
+              placeholder="Search assets... (Enter)"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              onKeyDown={(e) => e.key === 'Enter' && loadAssets()}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  setPage(1);
+                  setAppliedSearch(search);
+                  if (page === 1 && appliedSearch === search) {
+                    loadAssets({ search, page: 1 });
+                  }
+                }
+              }}
               className="w-full pl-9 pr-4 py-2 bg-slate-950/80 border border-slate-800 focus:border-amber-500/60 focus:ring-1 focus:ring-amber-500/40 rounded-lg text-slate-200 text-sm placeholder-slate-500 focus:outline-none transition-all"
             />
           </div>
@@ -784,16 +905,20 @@ export default function AssetsPage() {
                   
                   <div className="bg-slate-950/40 rounded-lg p-2.5 grid grid-cols-2 gap-y-2 gap-x-2 text-xs mb-1">
                     <div>
-                      <span className="text-slate-500 block mb-0.5 text-[10px] uppercase font-semibold">Category</span>
-                      <span className="font-medium text-slate-300">{asset.categoryName}</span>
+                      <span className="text-slate-500 block mb-0.5 text-[10px] uppercase font-semibold">Station</span>
+                      <span className="font-medium text-slate-300">{asset.stationName || '—'}</span>
                     </div>
                     <div>
-                      <span className="text-slate-500 block mb-0.5 text-[10px] uppercase font-semibold">Station</span>
-                      <span className="font-medium text-slate-300">{asset.stationName}</span>
+                      <span className="text-slate-500 block mb-0.5 text-[10px] uppercase font-semibold">Department</span>
+                      <span className="font-medium text-slate-300">{asset.departmentName || '—'}</span>
                     </div>
-                    <div className="col-span-2">
+                    <div>
+                      <span className="text-slate-500 block mb-0.5 text-[10px] uppercase font-semibold">Category</span>
+                      <span className="font-medium text-slate-300">{asset.categoryName || '—'}</span>
+                    </div>
+                    <div>
                       <span className="text-slate-500 block mb-0.5 text-[10px] uppercase font-semibold">Serial Number</span>
-                      <span className="font-mono text-slate-300 text-xs">{asset.serialNumber}</span>
+                      <span className="font-mono text-slate-300 text-xs">{asset.serialNumber || '—'}</span>
                     </div>
                   </div>
                 </div>
@@ -858,13 +983,14 @@ export default function AssetsPage() {
                       className="w-4 h-4 rounded border-slate-700 bg-slate-950 text-amber-500 focus:ring-amber-500/50 focus:ring-offset-0 focus:outline-none"
                     />
                   </th>
-                  <th className="py-3.5 px-5">Asset ID</th>
-                  <th className="py-3.5 px-5">Name</th>
-                  <th className="py-3.5 px-5">Serial Number</th>
-                  <th className="py-3.5 px-5">Category</th>
-                  <th className="py-3.5 px-5">Station</th>
-                  <th className="py-3.5 px-5 text-center">Status</th>
-                  <th className="py-3.5 px-5 text-center">Actions</th>
+                  <th className="py-3.5 px-4">Asset ID</th>
+                  <th className="py-3.5 px-4">Name</th>
+                  <th className="py-3.5 px-4">Station</th>
+                  <th className="py-3.5 px-4">Department</th>
+                  <th className="py-3.5 px-4">Category</th>
+                  <th className="py-3.5 px-4 text-center">Status</th>
+                  <th className="py-3.5 px-4">Serial Number</th>
+                  <th className="py-3.5 px-4 text-center">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800 text-sm text-slate-200">
@@ -902,15 +1028,16 @@ export default function AssetsPage() {
                           className="w-4 h-4 rounded border-slate-700 bg-slate-950 text-amber-500 focus:ring-amber-500/50 focus:ring-offset-0 focus:outline-none"
                         />
                       </td>
-                      <td className="py-3.5 px-5 font-mono font-medium text-amber-400 text-xs">{asset.assetId}</td>
-                      <td className="py-3.5 px-5 font-medium">{asset.name}</td>
-                      <td className="py-3.5 px-5 text-slate-400 font-mono text-xs">{asset.serialNumber}</td>
-                      <td className="py-3.5 px-5 text-slate-300">{asset.categoryName}</td>
-                      <td className="py-3.5 px-5 text-slate-300">{asset.stationName}</td>
-                      <td className="py-3.5 px-5 text-center">
+                      <td className="py-3.5 px-4 font-mono font-medium text-amber-400 text-xs whitespace-nowrap">{asset.assetId}</td>
+                      <td className="py-3.5 px-4 font-medium">{asset.name}</td>
+                      <td className="py-3.5 px-4 text-slate-300">{asset.stationName || '—'}</td>
+                      <td className="py-3.5 px-4 text-slate-300">{asset.departmentName || '—'}</td>
+                      <td className="py-3.5 px-4 text-slate-300">{asset.categoryName || '—'}</td>
+                      <td className="py-3.5 px-4 text-center whitespace-nowrap">
                         {renderStatusBadge(asset.status)}
                       </td>
-                      <td className="py-4 px-6 text-center" onClick={(e) => e.stopPropagation()}>
+                      <td className="py-3.5 px-4 text-slate-400 font-mono text-xs whitespace-nowrap">{asset.serialNumber}</td>
+                      <td className="py-4 px-4 text-center" onClick={(e) => e.stopPropagation()}>
                         <div className="flex items-center justify-center space-x-2">
                           <button
                             onClick={() => openDrawer(asset.assetId)}
@@ -952,7 +1079,7 @@ export default function AssetsPage() {
                     </tr>
                     {expandedAssets[asset.assetId] && (
                       <tr className="bg-slate-950/20">
-                        <td colSpan={9} className="p-4 px-8 border-b border-slate-800/50">
+                        <td colSpan={10} className="p-4 px-8 border-b border-slate-800/50">
                           <div className="space-y-3">
                             <div className="flex items-center justify-between">
                               <span className="text-xs font-bold text-slate-400 uppercase tracking-wider">Asset Update History</span>
@@ -1096,7 +1223,7 @@ export default function AssetsPage() {
                     >
                       History
                     </button>
-                    {drawerAsset && drawerAsset.categoryName === 'Vehicles' && (
+                    {drawerAsset && (
                       <button
                         onClick={() => setDrawerTab('maintenance')}
                         className={`flex-1 py-1.5 px-2.5 rounded-lg text-[11px] font-semibold uppercase tracking-wider transition-all whitespace-nowrap ${
@@ -1108,7 +1235,7 @@ export default function AssetsPage() {
                         Service
                       </button>
                     )}
-                    {(userRole === 'Super Admin' || userRole === 'Asset Officer' || userRole === 'Station Manager') && drawerAsset?.status !== 'Obsolete' && drawerAsset?.status !== 'Auctioned' && (
+                    {(userRole === 'Super Admin' || userRole === 'Asset Officer') && drawerAsset?.status !== 'Obsolete' && drawerAsset?.status !== 'Auctioned' && (
                       <button
                         onClick={() => setDrawerTab('edit')}
                         className={`flex-1 py-1.5 px-2.5 rounded-lg text-[11px] font-semibold uppercase tracking-wider transition-all whitespace-nowrap ${
@@ -1305,12 +1432,12 @@ export default function AssetsPage() {
                   {drawerTab === 'edit' && drawerAsset && (
                     <form onSubmit={handleUpdateAsset} className="space-y-4">
                       {updateSuccess && (
-                        <div className="p-3 bg-emerald-950/40 border border-emerald-900/50 text-emerald-250 rounded-lg text-sm font-medium">
+                        <div className="p-3 bg-emerald-950/40 border border-emerald-900/50 text-emerald-200 rounded-lg text-sm font-medium">
                           {updateSuccess}
                         </div>
                       )}
                       {updateError && (
-                        <div className="p-3 bg-red-950/40 border border-red-900/50 text-red-205 rounded-lg text-sm">
+                        <div className="p-3 bg-red-950/40 border border-red-900/50 text-red-200 rounded-lg text-sm">
                           {updateError}
                         </div>
                       )}
@@ -1411,6 +1538,56 @@ export default function AssetsPage() {
                       </div>
 
                       <div className="space-y-1">
+                        <label className="text-xs font-semibold text-slate-300">Sub-Location / Room</label>
+                        <input
+                          type="text"
+                          value={editSubLocation}
+                          onChange={(e) => setEditSubLocation(e.target.value)}
+                          placeholder="e.g. Block B, Room 204"
+                          className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-lg text-slate-200 text-sm focus:outline-none focus:ring-1 focus:ring-amber-500"
+                        />
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-3">
+                        <div className="space-y-1">
+                          <label className="text-xs font-semibold text-slate-300">Warranty Expiry</label>
+                          <input
+                            type="date"
+                            value={editWarrantyExpiry}
+                            onChange={(e) => setEditWarrantyExpiry(e.target.value)}
+                            className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-lg text-slate-200 text-sm focus:outline-none focus:ring-1 focus:ring-amber-500"
+                          />
+                        </div>
+                        <div className="space-y-1">
+                          <label className="text-xs font-semibold text-slate-300">Insurance Expiry</label>
+                          <input
+                            type="date"
+                            value={editInsuranceExpiry}
+                            onChange={(e) => setEditInsuranceExpiry(e.target.value)}
+                            className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-lg text-slate-200 text-sm focus:outline-none focus:ring-1 focus:ring-amber-500"
+                          />
+                        </div>
+                        <div className="space-y-1">
+                          <label className="text-xs font-semibold text-slate-300">Roadworthy Expiry</label>
+                          <input
+                            type="date"
+                            value={editRoadworthyExpiry}
+                            onChange={(e) => setEditRoadworthyExpiry(e.target.value)}
+                            className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-lg text-slate-200 text-sm focus:outline-none focus:ring-1 focus:ring-amber-500"
+                          />
+                        </div>
+                        <div className="space-y-1">
+                          <label className="text-xs font-semibold text-slate-300">Calibration Due</label>
+                          <input
+                            type="date"
+                            value={editCalibrationDueDate}
+                            onChange={(e) => setEditCalibrationDueDate(e.target.value)}
+                            className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-lg text-slate-200 text-sm focus:outline-none focus:ring-1 focus:ring-amber-500"
+                          />
+                        </div>
+                      </div>
+
+                      <div className="space-y-1">
                         <label className="text-xs font-semibold text-slate-300">Status</label>
                         <Select value={updateStatus} onValueChange={setUpdateStatus}>
                           <SelectTrigger className="w-full">
@@ -1420,8 +1597,12 @@ export default function AssetsPage() {
                             <SelectItem value="Active">Active</SelectItem>
                             <SelectItem value="Under_Maintenance">Under Maintenance</SelectItem>
                             <SelectItem value="Damaged">Damaged</SelectItem>
-                            <SelectItem value="Obsolete">Obsolete</SelectItem>
-                            <SelectItem value="Auctioned">Auctioned</SelectItem>
+                            {userRole === 'Super Admin' && (
+                              <>
+                                <SelectItem value="Obsolete">Obsolete</SelectItem>
+                                <SelectItem value="Auctioned">Auctioned</SelectItem>
+                              </>
+                            )}
                           </SelectContent>
                         </Select>
                       </div>
@@ -1524,7 +1705,7 @@ export default function AssetsPage() {
                         <form onSubmit={handleCreateMaintenanceSubmit} className="p-4 bg-slate-950/30 border border-slate-800 rounded-xl space-y-4">
                           <h4 className="text-xs font-bold text-white uppercase tracking-wider">Log New Service Record</h4>
                           {maintSuccess && (
-                            <div className="p-3 bg-emerald-950/40 border border-emerald-900/50 text-emerald-250 rounded-lg text-sm font-medium">
+                            <div className="p-3 bg-emerald-950/40 border border-emerald-900/50 text-emerald-200 rounded-lg text-sm font-medium">
                               {maintSuccess}
                             </div>
                           )}
@@ -1567,15 +1748,39 @@ export default function AssetsPage() {
                               />
                             </div>
                             <div className="space-y-1">
-                              <label className="text-[10px] font-semibold text-slate-400 uppercase">Odometer (km)</label>
+                              <label className="text-[10px] font-semibold text-slate-400 uppercase">Vendor / Technician</label>
                               <input
-                                type="number"
-                                value={maintOdometer}
-                                onChange={(e) => setMaintOdometer(e.target.value)}
-                                placeholder="e.g. 45000"
+                                type="text"
+                                value={maintVendorName}
+                                onChange={(e) => setMaintVendorName(e.target.value)}
+                                placeholder="e.g. AutoCare GH / IT Unit"
                                 className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-lg text-slate-200 text-sm focus:outline-none"
                               />
                             </div>
+                            <div className="space-y-1">
+                              <label className="text-[10px] font-semibold text-slate-400 uppercase">Repair Cost (GHS)</label>
+                              <input
+                                type="number"
+                                step="0.01"
+                                min="0"
+                                value={maintRepairCost}
+                                onChange={(e) => setMaintRepairCost(e.target.value)}
+                                placeholder="e.g. 1250.00"
+                                className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-lg text-slate-200 text-sm focus:outline-none"
+                              />
+                            </div>
+                            {drawerAsset.categoryName === 'Vehicles' && (
+                              <div className="space-y-1">
+                                <label className="text-[10px] font-semibold text-slate-400 uppercase">Odometer (km)</label>
+                                <input
+                                  type="number"
+                                  value={maintOdometer}
+                                  onChange={(e) => setMaintOdometer(e.target.value)}
+                                  placeholder="e.g. 45000"
+                                  className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-lg text-slate-200 text-sm focus:outline-none"
+                                />
+                              </div>
+                            )}
                           </div>
                           <div className="space-y-1">
                             <label className="text-[10px] font-semibold text-slate-400 uppercase">Service Notes *</label>
@@ -1625,7 +1830,14 @@ export default function AssetsPage() {
                                   <span className="text-[10px] font-bold text-blue-400 px-1.5 py-0.5 bg-blue-950/40 border border-blue-900/30 rounded inline-block">
                                     {log.serviceType} Service
                                   </span>
-                                  <p className="text-sm text-slate-350">{log.serviceNotes}</p>
+                                  <p className="text-sm text-slate-300">{log.serviceNotes}</p>
+                                  {(log.vendorName || log.repairCostGhs) && (
+                                    <p className="text-[11px] text-slate-400">
+                                      {log.vendorName ? `Vendor: ${log.vendorName}` : ''}
+                                      {log.vendorName && log.repairCostGhs ? ' • ' : ''}
+                                      {log.repairCostGhs ? `Cost: GHS ${Number(log.repairCostGhs).toLocaleString()}` : ''}
+                                    </p>
+                                  )}
                                   {log.nextServiceDueDate && (
                                     <p className="text-[10px] text-amber-400/80">
                                       Next Service Due: <span className="font-semibold">{formatDate(log.nextServiceDueDate)}</span>
@@ -1648,7 +1860,7 @@ export default function AssetsPage() {
                     <form onSubmit={handleDisposeAssetSubmit} className="space-y-4 p-4 bg-slate-950/30 border border-slate-800 rounded-xl">
                       <h4 className="text-xs font-bold text-white uppercase tracking-wider mb-2">Dispose / Retire Asset</h4>
                       {disposeSuccess && (
-                        <div className="p-3 bg-emerald-950/40 border border-emerald-900/50 text-emerald-250 rounded-lg text-sm font-medium">
+                        <div className="p-3 bg-emerald-950/40 border border-emerald-900/50 text-emerald-200 rounded-lg text-sm font-medium">
                           {disposeSuccess}
                         </div>
                       )}
@@ -1757,8 +1969,12 @@ export default function AssetsPage() {
                     <SelectItem value="Active">Active</SelectItem>
                     <SelectItem value="Under_Maintenance">In Maintenance</SelectItem>
                     <SelectItem value="Damaged">Damaged</SelectItem>
-                    <SelectItem value="Obsolete">Obsolete</SelectItem>
-                    <SelectItem value="Auctioned">Auctioned</SelectItem>
+                    {userRole === 'Super Admin' && (
+                      <>
+                        <SelectItem value="Obsolete">Obsolete</SelectItem>
+                        <SelectItem value="Auctioned">Auctioned</SelectItem>
+                      </>
+                    )}
                   </SelectContent>
                 </Select>
               </div>
