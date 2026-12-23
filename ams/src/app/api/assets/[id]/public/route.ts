@@ -26,6 +26,7 @@ export async function GET(
     const rows = await db
       .select({
         assetId: assets.assetId,
+        oldAssetId: assets.oldAssetId,
         name: assets.name,
         brand: assets.brand,
         model: assets.model,

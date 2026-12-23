@@ -28,6 +28,7 @@ export default function AssetRegisterPage() {
   // Form fields
   const [form, setForm] = useState({
     name: '',
+    oldAssetId: '',
     categoryId: '',
     subcategoryId: '',
     brand: '',
@@ -138,6 +139,7 @@ export default function AssetRegisterPage() {
     try {
       const payload = {
         name: form.name,
+        oldAssetId: form.oldAssetId.trim() || null,
         categoryId: parseInt(form.categoryId),
         subcategoryId: parseInt(form.subcategoryId),
         brand: form.brand || null,
@@ -282,6 +284,18 @@ export default function AssetRegisterPage() {
                 onChange={(e) => updateForm('name', e.target.value)}
                 className={inputClass}
                 placeholder="e.g. HP ProBook 450 G8"
+              />
+            </div>
+            <div>
+              <label className={labelClass}>
+                Old Asset ID / Engraved Tag <span className="text-slate-500 font-normal normal-case">(Optional)</span>
+              </label>
+              <input
+                type="text"
+                value={form.oldAssetId}
+                onChange={(e) => updateForm('oldAssetId', e.target.value)}
+                className={`${inputClass} font-mono`}
+                placeholder="e.g. DVLA-ACC-0042 (if engraved on asset)"
               />
             </div>
             <div>

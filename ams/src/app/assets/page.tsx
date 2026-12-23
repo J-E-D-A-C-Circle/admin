@@ -53,6 +53,7 @@ export default function AssetsPage() {
   const [stationId, setStationId] = useState('');
   const [departmentId, setDepartmentId] = useState('');
   const [subLocation, setSubLocation] = useState('');
+  const [hasOldId, setHasOldId] = useState('');
   const [filtersInitialized, setFiltersInitialized] = useState(false);
   const [exportingCsv, setExportingCsv] = useState(false);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
@@ -90,6 +91,7 @@ export default function AssetsPage() {
   const [editLicensePlate, setEditLicensePlate] = useState('');
   const [editEngineNumber, setEditEngineNumber] = useState('');
   const [editSubLocation, setEditSubLocation] = useState('');
+  const [editOldAssetId, setEditOldAssetId] = useState('');
   const [editWarrantyExpiry, setEditWarrantyExpiry] = useState('');
   const [editInsuranceExpiry, setEditInsuranceExpiry] = useState('');
   const [editRoadworthyExpiry, setEditRoadworthyExpiry] = useState('');
@@ -143,6 +145,7 @@ export default function AssetsPage() {
     stationId?: string;
     departmentId?: string;
     subLocation?: string;
+    hasOldId?: string;
     page?: number;
     limit?: number;
   }) => {
@@ -156,6 +159,7 @@ export default function AssetsPage() {
         stationId: override?.stationId !== undefined ? override.stationId : stationId,
         departmentId: override?.departmentId !== undefined ? override.departmentId : departmentId,
         subLocation: override?.subLocation !== undefined ? override.subLocation : subLocation,
+        hasOldId: override?.hasOldId !== undefined ? override.hasOldId : hasOldId,
         page: override?.page !== undefined ? override.page : page,
         limit: override?.limit !== undefined ? override.limit : limit,
       });
@@ -173,7 +177,7 @@ export default function AssetsPage() {
     setSelectedIds([]);
     loadAssets();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [filtersInitialized, page, limit, appliedSearch, status, categoryId, regionId, stationId, departmentId, subLocation]);
+  }, [filtersInitialized, page, limit, appliedSearch, status, categoryId, regionId, stationId, departmentId, subLocation, hasOldId]);
 
   useEffect(() => {
     if (typeof window !== 'undefined') {
@@ -185,6 +189,7 @@ export default function AssetsPage() {
       const qStation = params.get('stationId') || '';
       const qDepartment = params.get('departmentId') || '';
       const qSubLocation = params.get('subLocation') || '';
+      const qHasOldId = params.get('hasOldId') || '';
       if (qSearch) {
         setSearch(qSearch);
         setAppliedSearch(qSearch);
@@ -195,6 +200,7 @@ export default function AssetsPage() {
       if (qStation) setStationId(qStation);
       if (qDepartment) setDepartmentId(qDepartment);
       if (qSubLocation) setSubLocation(qSubLocation);
+      if (qHasOldId) setHasOldId(qHasOldId);
     }
     setFiltersInitialized(true);
 
@@ -275,6 +281,7 @@ export default function AssetsPage() {
       setEditDescription(asset.description || '');
       setEditPurchaseValue(asset.purchaseValue || '');
       setEditSubLocation(asset.subLocation || '');
+      setEditOldAssetId(asset.oldAssetId || '');
       setEditWarrantyExpiry(asset.warrantyExpiry ? String(asset.warrantyExpiry).slice(0, 10) : '');
       setEditInsuranceExpiry(asset.insuranceExpiry ? String(asset.insuranceExpiry).slice(0, 10) : '');
       setEditRoadworthyExpiry(asset.roadworthyExpiry ? String(asset.roadworthyExpiry).slice(0, 10) : '');
@@ -420,6 +427,7 @@ export default function AssetsPage() {
           stationId,
           departmentId,
           subLocation,
+          hasOldId,
           page: currentPage,
           limit: batchLimit,
         });
@@ -432,6 +440,7 @@ export default function AssetsPage() {
 
       const headers = [
         'Asset ID',
+        'Old Asset ID',
         'Name',
         'Serial Number',
         'Category',
@@ -447,6 +456,7 @@ export default function AssetsPage() {
       ];
       const rows = allRows.map((a) => [
         sanitizeCsvCell(a.assetId),
+        sanitizeCsvCell(a.oldAssetId ?? ''),
         sanitizeCsvCell(a.name),
         sanitizeCsvCell(a.serialNumber),
         sanitizeCsvCell(a.categoryName),
@@ -547,6 +557,7 @@ export default function AssetsPage() {
         purchaseValue: editPurchaseValue || null,
         description: editDescription || null,
         subLocation: editSubLocation.trim() || null,
+        oldAssetId: editOldAssetId.trim() || null,
         warrantyExpiry: editWarrantyExpiry || null,
         insuranceExpiry: editInsuranceExpiry || null,
         roadworthyExpiry: editRoadworthyExpiry || null,
@@ -649,7 +660,7 @@ export default function AssetsPage() {
     )
   ).sort();
 
-  const hasActiveFilters = Boolean(search || appliedSearch || categoryId || regionId || stationId || departmentId || subLocation || status);
+  const hasActiveFilters = Boolean(search || appliedSearch || categoryId || regionId || stationId || departmentId || subLocation || hasOldId || status);
 
   const resetFilters = () => {
     setSearch('');
@@ -659,12 +670,13 @@ export default function AssetsPage() {
     setStationId('');
     setDepartmentId('');
     setSubLocation('');
+    setHasOldId('');
     setStatus('');
     setPage(1);
     if (typeof window !== 'undefined' && window.location.search) {
       window.history.replaceState({}, '', '/assets');
     }
-    loadAssets({ search: '', categoryId: '', regionId: '', stationId: '', departmentId: '', subLocation: '', status: '', page: 1 });
+    loadAssets({ search: '', categoryId: '', regionId: '', stationId: '', departmentId: '', subLocation: '', hasOldId: '', status: '', page: 1 });
   };
 
   const totalPages = Math.ceil(total / limit);
@@ -715,6 +727,7 @@ export default function AssetsPage() {
                 if (stationId) urlParams.set('stationId', stationId);
                 if (departmentId) urlParams.set('departmentId', departmentId);
                 if (subLocation) urlParams.set('subLocation', subLocation);
+                if (hasOldId) urlParams.set('hasOldId', hasOldId);
                 urlParams.set('limit', '1000');
               }
               window.open(`/assets/print-labels?${urlParams.toString()}`, '_blank');
@@ -803,7 +816,7 @@ export default function AssetsPage() {
           </span>
           <input
             type="text"
-            placeholder="Search by Asset ID, name, serial number, license plate... (Press Enter)"
+            placeholder="Search by Asset ID, Old ID, name, serial number, license plate... (Press Enter)"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             onKeyDown={(e) => {
@@ -819,7 +832,7 @@ export default function AssetsPage() {
           />
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-[1fr_1fr_1fr_1fr_1fr_1fr_130px] gap-2.5">
           {/* Category */}
           <Select value={categoryId || 'all'} onValueChange={(val) => setCategoryId(val === 'all' ? '' : val)}>
             <SelectTrigger className="w-full bg-slate-950/80 border-slate-800">
@@ -922,6 +935,18 @@ export default function AssetsPage() {
               <SelectItem value="Auctioned">Auctioned</SelectItem>
             </SelectContent>
           </Select>
+
+          {/* Old Engraved ID Filter */}
+          <Select value={hasOldId || 'all'} onValueChange={(val) => { setHasOldId(val === 'all' ? '' : val); setPage(1); }}>
+            <SelectTrigger className="w-full lg:w-[130px] bg-slate-950/80 border-slate-800">
+              <SelectValue placeholder="All Old IDs" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All Old IDs</SelectItem>
+              <SelectItem value="with">With Old ID</SelectItem>
+              <SelectItem value="without">Without Old ID</SelectItem>
+            </SelectContent>
+          </Select>
         </div>
 
         {hasActiveFilters && (
@@ -970,6 +995,9 @@ export default function AssetsPage() {
                         <div className="flex-1 min-w-0">
                           <h3 className="font-semibold text-slate-200 text-sm leading-tight truncate">{asset.name}</h3>
                           <p className="text-[10px] text-amber-400 font-mono mt-0.5">{asset.assetId}</p>
+                          {asset.oldAssetId && (
+                            <p className="text-[10px] text-slate-400 font-mono truncate">Old: {asset.oldAssetId}</p>
+                          )}
                         </div>
                       </div>
                       {renderStatusBadge(asset.status)}
@@ -1099,7 +1127,12 @@ export default function AssetsPage() {
                             className="w-4 h-4 rounded border-slate-700 bg-slate-950 text-amber-500 focus:ring-amber-500/50 focus:ring-offset-0 focus:outline-none"
                           />
                         </td>
-                        <td className="py-3.5 px-4 font-mono font-medium text-amber-400 text-xs whitespace-nowrap">{asset.assetId}</td>
+                        <td className="py-3.5 px-4 font-mono font-medium text-amber-400 text-xs whitespace-nowrap">
+                          <div>{asset.assetId}</div>
+                          {asset.oldAssetId && (
+                            <div className="text-[10px] text-slate-400 font-normal mt-0.5">Old: {asset.oldAssetId}</div>
+                          )}
+                        </td>
                         <td className="py-3.5 px-4 font-medium">{asset.name}</td>
                         <td className="py-3.5 px-4 text-slate-300">{asset.stationName || '—'}</td>
                         <td className="py-3.5 px-4 text-slate-300">{asset.departmentName || '—'}</td>
@@ -1349,6 +1382,12 @@ export default function AssetsPage() {
                           <p className="text-xs text-slate-500 font-semibold uppercase">Name</p>
                           <p className="text-sm font-medium text-white">{drawerAsset.name}</p>
                         </div>
+                        {drawerAsset.oldAssetId && (
+                          <div className="p-4 bg-slate-950/40 rounded-lg border border-slate-800/80">
+                            <p className="text-xs text-slate-500 font-semibold uppercase">Old Engraved ID</p>
+                            <p className="text-sm font-mono text-amber-300">{drawerAsset.oldAssetId}</p>
+                          </div>
+                        )}
                         <div className="p-4 bg-slate-950/40 rounded-lg border border-slate-800/80">
                           <p className="text-xs text-slate-500 font-semibold uppercase">Category</p>
                           <p className="text-sm font-medium text-white">{drawerAsset.categoryName}</p>
@@ -1610,6 +1649,17 @@ export default function AssetsPage() {
                           onChange={(e) => setEditSubLocation(e.target.value)}
                           placeholder="e.g. Block B, Room 204"
                           className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-lg text-slate-200 text-sm focus:outline-none focus:ring-1 focus:ring-amber-500"
+                        />
+                      </div>
+
+                      <div className="space-y-1">
+                        <label className="text-xs font-semibold text-slate-300">Old Asset ID / Engraved Tag</label>
+                        <input
+                          type="text"
+                          value={editOldAssetId}
+                          onChange={(e) => setEditOldAssetId(e.target.value)}
+                          placeholder="e.g. DVLA-ACC-0042 (optional)"
+                          className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-lg text-slate-200 text-sm font-mono focus:outline-none focus:ring-1 focus:ring-amber-500"
                         />
                       </div>
 

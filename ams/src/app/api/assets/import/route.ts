@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/db';
-import { assets, assetHistory, auditLogs } from '@/db/schema';
+import { assets, assetHistory, auditLogs, subLocations } from '@/db/schema';
 import { verifyAuth, isInCallerScope, extractClientIp } from '@/lib/auth-helper';
 import { generateAssetId } from '@/lib/asset-id';
 import { inArray, or } from 'drizzle-orm';
@@ -64,6 +64,7 @@ export async function POST(req: NextRequest) {
       };
       payload: {
         name: string;
+        oldAssetId: string | null;
         categoryId: number;
         subcategoryId: number;
         brand: string | null;
@@ -264,6 +265,7 @@ export async function POST(req: NextRequest) {
       }
 
       const subLocation = row.subLocation ? String(row.subLocation).trim().slice(0, 120) : null;
+      const oldAssetId = row.oldAssetId ? String(row.oldAssetId).trim().slice(0, 100) : null;
 
       preparedRows.push({
         explicitAssetId: rawAssetId || null,
@@ -277,6 +279,7 @@ export async function POST(req: NextRequest) {
         },
         payload: {
           name,
+          oldAssetId: oldAssetId || null,
           categoryId: cat.id,
           subcategoryId: subcat.id,
           brand: row.brand ? String(row.brand).trim() : null,
@@ -318,6 +321,17 @@ export async function POST(req: NextRequest) {
           assetId,
           ...item.payload,
         });
+
+        if (item.payload.subLocation) {
+          await tx
+            .insert(subLocations)
+            .values({
+              name: item.payload.subLocation,
+              stationId: item.payload.stationId,
+              departmentId: item.payload.departmentId,
+            })
+            .onDuplicateKeyUpdate({ set: { name: item.payload.subLocation } });
+        }
 
         await tx.insert(assetHistory).values({
           assetId,

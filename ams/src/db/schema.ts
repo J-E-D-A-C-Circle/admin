@@ -79,6 +79,7 @@ export const assetSubcategories = mysqlTable('asset_subcategories', {
 
 export const assets = mysqlTable('assets', {
   assetId: varchar('asset_id', { length: 50 }).primaryKey(),
+  oldAssetId: varchar('old_asset_id', { length: 100 }),
   name: varchar('name', { length: 255 }).notNull(),
   categoryId: int('category_id').notNull().references(() => assetCategories.id),
   subcategoryId: int('subcategory_id').notNull().references(() => assetSubcategories.id),

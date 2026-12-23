@@ -303,6 +303,11 @@ export default function AssetDetailPage() {
           <div>
             <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-white">{asset.name}</h1>
             <p className="text-base sm:text-lg font-mono text-amber-400 font-bold mt-1 break-all">{asset.assetId}</p>
+            {asset.oldAssetId && (
+              <p className="text-xs font-mono text-slate-400 mt-1">
+                Old Engraved ID: <span className="text-slate-200 font-semibold">{asset.oldAssetId}</span>
+              </p>
+            )}
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-slate-800 text-sm">
@@ -506,6 +511,11 @@ export default function AssetDetailPage() {
           <div>
             <h1 className="text-3xl font-black tracking-tight text-white">{asset.name}</h1>
             <p className="text-lg font-mono text-amber-500 font-bold mt-1 tracking-tight">{asset.assetId}</p>
+            {asset.oldAssetId && (
+              <p className="text-xs font-mono text-slate-400 mt-1">
+                Old Engraved ID: <span className="text-slate-200 font-semibold">{asset.oldAssetId}</span>
+              </p>
+            )}
           </div>
           <div className="flex flex-wrap gap-4 text-sm text-slate-400 pt-1">
             <div className="flex items-center space-x-1">

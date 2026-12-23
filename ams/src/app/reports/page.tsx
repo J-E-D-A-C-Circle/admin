@@ -27,6 +27,7 @@ import {
   Clock,
   ShieldAlert,
   CalendarClock,
+  PenTool,
 } from 'lucide-react';
 import {
   ResponsiveContainer,
@@ -148,6 +149,13 @@ const reportTypes: ReportType[] = [
     icon: <CalendarClock className="w-6 h-6" />,
     color: 'text-teal-400',
   },
+  {
+    key: 'signatories',
+    label: 'Asset Signatory Sheet',
+    description: 'Printable PDF sheet (Asset ID, Serial Number, Asset Name) with Administration & Room Supervisor sign-off.',
+    icon: <PenTool className="w-6 h-6" />,
+    color: 'text-amber-400',
+  },
 ];
 
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/;
@@ -175,6 +183,8 @@ export default function ReportsPage() {
   const [departmentId, setDepartmentId] = useState('');
   const [subLocation, setSubLocation] = useState('');
   const [categoryId, setCategoryId] = useState('');
+  const [adminSignatoryName, setAdminSignatoryName] = useState('');
+  const [supervisorSignatoryName, setSupervisorSignatoryName] = useState('');
 
   // Drawer states
   const [drawerAssetId, setDrawerAssetId] = useState<string | null>(null);
@@ -264,7 +274,8 @@ export default function ReportsPage() {
       if (effSubLocation.trim()) params.subLocation = effSubLocation.trim();
       if (effCategoryId) params.categoryId = effCategoryId;
 
-      const data = await api.getReport(targetReport, params);
+      const apiReportKey = targetReport === 'signatories' ? 'inventory' : targetReport;
+      const data = await api.getReport(apiReportKey, params);
       if (Array.isArray(data)) {
         setResult({ data });
       } else {
@@ -329,6 +340,14 @@ export default function ReportsPage() {
       }
       return rows;
     }
+    if (selectedReport === 'signatories') {
+      return (Array.isArray(result.data) ? result.data : []).map((row: any, idx: number) => ({
+        '#': idx + 1,
+        'Asset ID': row.assetId || '—',
+        'Serial Number': row.serialNumber || '—',
+        'Asset Name': row.name || '—',
+      }));
+    }
     return Array.isArray(result.data) ? result.data : [];
   };
 
@@ -366,7 +385,143 @@ export default function ReportsPage() {
     XLSX.writeFile(wb, `${selectedReport}-report-${new Date().toISOString().split('T')[0]}.xlsx`);
   };
 
+  const handleExportSignatoryPDF = () => {
+    const items = Array.isArray(result?.data) ? result.data : [];
+    if (items.length === 0) return;
+
+    const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+    const pageWidth = doc.internal.pageSize.getWidth();
+    const pageHeight = doc.internal.pageSize.getHeight();
+
+    // Header Banner
+    doc.setFillColor(15, 23, 42);
+    doc.rect(0, 0, pageWidth, 34, 'F');
+    doc.setTextColor(255, 255, 255);
+    doc.setFontSize(16);
+    doc.setFont('helvetica', 'bold');
+    doc.text('DVLA ASSET MANAGEMENT SYSTEM', 14, 15);
+    doc.setFontSize(11);
+    doc.setFont('helvetica', 'normal');
+    doc.setTextColor(245, 158, 11);
+    doc.text('ASSET SIGNATORY & ROOM CUSTODY SHEET', 14, 24);
+    doc.setFontSize(8.5);
+    doc.setTextColor(203, 213, 225);
+    doc.text(`Generated: ${new Date().toLocaleDateString('en-GB')}`, pageWidth - 14, 15, { align: 'right' });
+    doc.text(`Total Assets: ${items.length}`, pageWidth - 14, 24, { align: 'right' });
+
+    // Metadata summary bar
+    const selectedRegionName =
+      regionId ? lookups?.regions?.find((r: any) => String(r.id) === regionId)?.name || 'All Regions' : 'All Regions';
+    const selectedStationName =
+      stationId ? lookups?.stations?.find((s: any) => String(s.id) === stationId)?.name || 'All Stations' : 'All Stations';
+    const selectedDeptName =
+      departmentId ? lookups?.departments?.find((d: any) => String(d.id) === departmentId)?.name || 'All Departments' : 'All Departments';
+    const selectedRoomName = subLocation || 'All Sub-Locations / Rooms';
+
+    doc.setFillColor(248, 250, 252);
+    doc.setDrawColor(203, 213, 225);
+    doc.rect(14, 40, pageWidth - 28, 18, 'FD');
+
+    doc.setTextColor(51, 65, 85);
+    doc.setFontSize(8.5);
+    doc.setFont('helvetica', 'bold');
+    doc.text('Region:', 18, 47);
+    doc.text('Station:', 108, 47);
+    doc.text('Department:', 18, 54);
+    doc.text('Room / Sub-Location:', 108, 54);
+
+    doc.setFont('helvetica', 'normal');
+    doc.setTextColor(15, 23, 42);
+    doc.text(selectedRegionName, 34, 47);
+    doc.text(selectedStationName, 124, 47);
+    doc.text(selectedDeptName, 40, 54);
+    doc.text(selectedRoomName, 144, 54);
+
+    // Table with Asset ID, Serial Number, Asset Name
+    autoTable(doc, {
+      startY: 64,
+      head: [['#', 'Asset ID', 'Serial Number', 'Asset Name']],
+      body: items.map((row: any, idx: number) => [
+        String(idx + 1),
+        row.assetId || '—',
+        row.serialNumber || '—',
+        row.name || '—',
+      ]),
+      theme: 'grid',
+      headStyles: {
+        fillColor: [15, 23, 42],
+        textColor: [255, 255, 255],
+        fontStyle: 'bold',
+        fontSize: 9,
+      },
+      styles: {
+        fontSize: 8.5,
+        cellPadding: 3,
+        textColor: [15, 23, 42],
+        lineColor: [203, 213, 225],
+        lineWidth: 0.25,
+      },
+      columnStyles: {
+        0: { cellWidth: 12, halign: 'center' },
+        1: { cellWidth: 52, font: 'courier', fontStyle: 'bold' },
+        2: { cellWidth: 46, font: 'courier' },
+        3: { cellWidth: 'auto' },
+      },
+      margin: { left: 14, right: 14, bottom: 20 },
+    });
+
+    // Signatory Block below the table
+    const lastTableY = (doc as any).lastAutoTable?.finalY ?? 120;
+    let sigY = lastTableY + 14;
+    if (sigY + 46 > pageHeight - 16) {
+      doc.addPage();
+      sigY = 24;
+    }
+
+    const boxWidth = (pageWidth - 36) / 2;
+    const leftX = 14;
+    const rightX = 14 + boxWidth + 8;
+
+    const drawSignatureBox = (x: number, title: string, prefillName: string) => {
+      doc.setDrawColor(148, 163, 184);
+      doc.setFillColor(248, 250, 252);
+      doc.roundedRect(x, sigY, boxWidth, 42, 2, 2, 'FD');
+
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(9.5);
+      doc.setTextColor(15, 23, 42);
+      doc.text(title, x + 5, sigY + 8);
+
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(8.5);
+      doc.setTextColor(71, 85, 105);
+      doc.text(`Name: ${prefillName || '_______________________________'}`, x + 5, sigY + 18);
+      doc.text('Signature: ___________________________', x + 5, sigY + 28);
+      doc.text('Date: ________________________________', x + 5, sigY + 36);
+    };
+
+    drawSignatureBox(leftX, 'ADMINISTRATION SIGN', adminSignatoryName.trim());
+    drawSignatureBox(rightX, 'SUPERVISOR IN CHARGE OF THE ROOM', supervisorSignatoryName.trim());
+
+    // Footer Page Numbers
+    const pageCount = doc.getNumberOfPages();
+    for (let i = 1; i <= pageCount; i++) {
+      doc.setPage(i);
+      doc.setFontSize(8);
+      doc.setTextColor(100, 116, 139);
+      doc.text(`DVLA Ghana — Asset Signatory Sheet`, 14, pageHeight - 8);
+      doc.text(`Page ${i} of ${pageCount}`, pageWidth - 14, pageHeight - 8, { align: 'right' });
+    }
+
+    const roomSlug = subLocation ? `-${subLocation.replace(/[^a-zA-Z0-9]+/g, '-').toLowerCase()}` : '';
+    doc.save(`asset-signatory-sheet${roomSlug}-${new Date().toISOString().split('T')[0]}.pdf`);
+  };
+
   const handleExportPDF = () => {
+    if (selectedReport === 'signatories') {
+      handleExportSignatoryPDF();
+      return;
+    }
     const exportRows = getExportRows();
     if (exportRows.length === 0) return;
     const doc = new jsPDF({ orientation: 'landscape' });
@@ -1027,10 +1182,141 @@ export default function ReportsPage() {
             </div>
           )}
 
+          {/* Signatory Sheet Preview */}
+          {selectedReport === 'signatories' && (
+            <div className="space-y-4">
+              {/* Signatory Officer Names (Optional) + Download PDF */}
+              <div className="p-5 bg-slate-900 border border-slate-800 rounded-xl space-y-4">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-800 pb-3">
+                  <div>
+                    <h3 className="text-sm font-bold text-white uppercase tracking-wider flex items-center gap-2">
+                      <PenTool className="w-4 h-4 text-amber-400" />
+                      <span>Signatory Details &amp; PDF Export</span>
+                    </h3>
+                    <p className="text-xs text-slate-400 mt-0.5">
+                      Optionally pre-fill signatory names below, or leave blank to sign by hand on the printed PDF.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleExportSignatoryPDF}
+                    disabled={!Array.isArray(result.data) || result.data.length === 0}
+                    className="flex items-center justify-center space-x-2 px-4 py-2.5 bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold rounded-lg text-sm disabled:opacity-50 transition-colors"
+                  >
+                    <Download className="w-4 h-4" />
+                    <span>Download Signatory PDF</span>
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-1.5">
+                      Administration Officer Name <span className="text-slate-500 font-normal normal-case">(Optional)</span>
+                    </label>
+                    <input
+                      type="text"
+                      value={adminSignatoryName}
+                      onChange={(e) => setAdminSignatoryName(e.target.value)}
+                      placeholder="Leave blank to fill by hand on PDF"
+                      className={inputClass}
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-1.5">
+                      Supervisor in Charge of Room <span className="text-slate-500 font-normal normal-case">(Optional)</span>
+                    </label>
+                    <input
+                      type="text"
+                      value={supervisorSignatoryName}
+                      onChange={(e) => setSupervisorSignatoryName(e.target.value)}
+                      placeholder="Leave blank to fill by hand on PDF"
+                      className={inputClass}
+                    />
+                  </div>
+                </div>
+              </div>
+
+              {/* Printable Sheet Preview */}
+              <div className="bg-slate-900 border border-slate-800 rounded-xl overflow-hidden">
+                <div className="p-4 border-b border-slate-800 flex flex-wrap items-center justify-between gap-2 bg-slate-950/40">
+                  <div>
+                    <h3 className="text-sm font-bold text-white uppercase tracking-wider">Asset Signatory Sheet Preview</h3>
+                    <p className="text-xs text-slate-400 mt-0.5">
+                      {subLocation ? `Room / Sub-Location: ${subLocation}` : 'All Sub-Locations / Rooms'} • {Array.isArray(result.data) ? result.data.length : 0} asset(s)
+                    </p>
+                  </div>
+                </div>
+
+                {Array.isArray(result.data) && result.data.length > 0 ? (
+                  <div className="p-5 space-y-6">
+                    <div className="overflow-x-auto border border-slate-800 rounded-lg">
+                      <table className="w-full text-xs">
+                        <thead>
+                          <tr className="border-b border-slate-800 bg-slate-950/70">
+                            <th className="px-3 py-2.5 text-center font-semibold text-slate-400 uppercase tracking-wider w-12">#</th>
+                            <th className="px-3 py-2.5 text-left font-semibold text-slate-400 uppercase tracking-wider">Asset ID</th>
+                            <th className="px-3 py-2.5 text-left font-semibold text-slate-400 uppercase tracking-wider">Serial Number</th>
+                            <th className="px-3 py-2.5 text-left font-semibold text-slate-400 uppercase tracking-wider">Asset Name</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {result.data.map((row: any, idx: number) => (
+                            <tr key={row.assetId ?? idx} className="border-t border-slate-800/60 hover:bg-slate-800/30">
+                              <td className="px-3 py-2.5 text-center text-slate-500 font-mono">{idx + 1}</td>
+                              <td className="px-3 py-2.5 text-amber-400 font-mono font-semibold whitespace-nowrap">{row.assetId || '—'}</td>
+                              <td className="px-3 py-2.5 text-slate-300 font-mono whitespace-nowrap">{row.serialNumber || '—'}</td>
+                              <td className="px-3 py-2.5 text-white font-medium">{row.name || '—'}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+
+                    {/* Signature Blocks Preview */}
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2">
+                      <div className="p-4 rounded-lg border border-slate-700 bg-slate-950/60 space-y-3">
+                        <p className="text-xs font-bold uppercase tracking-wider text-amber-400">Administration Sign</p>
+                        <div className="space-y-2 text-xs text-slate-300">
+                          <p>
+                            Name:{' '}
+                            <span className="font-semibold text-white">
+                              {adminSignatoryName.trim() || '_______________________________'}
+                            </span>
+                          </p>
+                          <p>Signature: ___________________________</p>
+                          <p>Date: ________________________________</p>
+                        </div>
+                      </div>
+
+                      <div className="p-4 rounded-lg border border-slate-700 bg-slate-950/60 space-y-3">
+                        <p className="text-xs font-bold uppercase tracking-wider text-amber-400">Supervisor in Charge of the Room</p>
+                        <div className="space-y-2 text-xs text-slate-300">
+                          <p>
+                            Name:{' '}
+                            <span className="font-semibold text-white">
+                              {supervisorSignatoryName.trim() || '_______________________________'}
+                            </span>
+                          </p>
+                          <p>Signature: ___________________________</p>
+                          <p>Date: ________________________________</p>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="p-12 text-center text-slate-500 text-sm">
+                    No assets found for the selected filters.
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
           {/* Charts for non-inventory array reports (movement, damaged, obsolete, verification, etc.) */}
           {selectedReport !== 'inventory' &&
             selectedReport !== 'executive' &&
             selectedReport !== 'compliance' &&
+            selectedReport !== 'signatories' &&
             Array.isArray(result.data) &&
             result.data.length > 0 && (() => {
             const counts = new Map<string, number>();
@@ -1074,7 +1360,7 @@ export default function ReportsPage() {
             );
           })()}
 
-          {selectedReport !== 'executive' && selectedReport !== 'compliance' && (
+          {selectedReport !== 'executive' && selectedReport !== 'compliance' && selectedReport !== 'signatories' && (
           <div className="bg-slate-900 border border-slate-800 rounded-xl overflow-hidden">
           <div className="p-4 border-b border-slate-800 flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center space-x-2 text-sm font-semibold text-white">

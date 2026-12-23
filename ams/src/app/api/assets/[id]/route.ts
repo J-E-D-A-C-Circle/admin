@@ -43,6 +43,7 @@ const updateAssetSchema = z.object({
   description: z.string().optional().nullable(),
   status: z.enum(['Active', 'Under_Maintenance', 'Damaged', 'Obsolete', 'Auctioned']),
   subLocation: z.string().max(120).optional().nullable(),
+  oldAssetId: z.string().max(100).optional().nullable(),
   assignedEmployeeId: z.number().int().positive().optional().nullable(),
   warrantyExpiry: optionalDateStr,
   insuranceExpiry: optionalDateStr,
@@ -74,6 +75,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
     const rows = await db
       .select({
         assetId: assets.assetId,
+        oldAssetId: assets.oldAssetId,
         name: assets.name,
         brand: assets.brand,
         model: assets.model,
@@ -185,6 +187,7 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
     try {
       const updated = await db.transaction(async (tx) => {
         const normalizedSubLocation = rest.subLocation?.trim() || null;
+        const normalizedOldAssetId = rest.oldAssetId !== undefined ? (rest.oldAssetId?.trim() || null) : undefined;
         const updateSet: Record<string, any> = {
           ...rest,
           subLocation: normalizedSubLocation,
@@ -193,6 +196,7 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
           assignedEmployeeId: assignedEmployeeId ?? null,
           updatedAt: new Date(),
         };
+        if (normalizedOldAssetId !== undefined) updateSet.oldAssetId = normalizedOldAssetId;
         if (normWarranty !== undefined) updateSet.warrantyExpiry = normWarranty;
         if (normInsurance !== undefined) updateSet.insuranceExpiry = normInsurance;
         if (normRoadworthy !== undefined) updateSet.roadworthyExpiry = normRoadworthy;

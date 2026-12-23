@@ -39,9 +39,9 @@ export default function ImportPage() {
   // CSV Template downloader using real seeded DVLA taxonomy names
   const downloadTemplate = () => {
     const csvContent =
-      'assetId,name,category,subcategory,brand,model,serialNumber,purchaseValue,description,region,station,department,subLocation,assignedEmployeeId,status,acquisitionDate\n' +
-      ',HP ProBook 450 G10,IT Equipment,Laptop,HP,ProBook 450 G10,SER-IMPORT-998811,14500.00,Staff workstation laptop,Greater Accra,DVLA National Head Office,IT & Technical Support,Block A Room 104,,Active,2026-01-15\n' +
-      'DVLA/GAR-37/IT/PRI/001/26,HP LaserJet Pro 4003dn,IT Equipment,Printer,HP,LaserJet Pro 4003dn,SER-IMPORT-443322,6200.00,Shared office printer,Greater Accra,Accra Main (37),Administration,Registry Desk,,Active,2026-02-10\n';
+      'assetId,oldAssetId,name,category,subcategory,brand,model,serialNumber,purchaseValue,description,region,station,department,subLocation,assignedEmployeeId,status,acquisitionDate\n' +
+      ',DVLA-OLD-0042,HP ProBook 450 G10,IT Equipment,Laptop,HP,ProBook 450 G10,SER-IMPORT-998811,14500.00,Staff workstation laptop,Greater Accra,DVLA National Head Office,IT & Technical Support,Block A Room 104,,Active,2026-01-15\n' +
+      'DVLA/GAR-37/IT/PRI/001/26,,HP LaserJet Pro 4003dn,IT Equipment,Printer,HP,LaserJet Pro 4003dn,SER-IMPORT-443322,6200.00,Shared office printer,Greater Accra,Accra Main (37),Administration,Registry Desk,,Active,2026-02-10\n';
 
     const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);

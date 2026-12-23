@@ -60,6 +60,7 @@ export async function GET(req: NextRequest) {
     const data = await db
       .select({
         assetId: assets.assetId,
+        oldAssetId: assets.oldAssetId,
         name: assets.name,
         categoryName: assetCategories.name,
         subcategoryName: assetSubcategories.name,

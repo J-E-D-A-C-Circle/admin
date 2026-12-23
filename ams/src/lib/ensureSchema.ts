@@ -552,6 +552,20 @@ async function runSchemaMigrations() {
       FROM assets
       WHERE sub_location IS NOT NULL AND TRIM(sub_location) <> ''
     `);
+
+    // 17. Ensure assets.old_asset_id column exists for legacy engraved tags
+    const [oldIdCols] = await poolConnection.query<ColumnTypeRow[]>(
+      `SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS
+       WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'assets' AND COLUMN_NAME = 'old_asset_id' LIMIT 1`
+    );
+    if (!oldIdCols?.length) {
+      await poolConnection.query(
+        `ALTER TABLE assets ADD COLUMN old_asset_id VARCHAR(100) NULL AFTER asset_id`
+      );
+      await poolConnection.query(
+        `CREATE INDEX idx_assets_old_asset_id ON assets (old_asset_id)`
+      );
+    }
   } catch (err) {
     console.error('ensureSchema warning:', err);
     // Reset so a subsequent request can retry if DB was warming up

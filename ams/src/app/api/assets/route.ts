@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { db } from '@/db';
 import { assets, assetCategories, assetSubcategories, regions, stations, departments, employees, assetHistory, notifications, subLocations } from '@/db/schema';
-import { eq, and, or, like, sql, count as countFn, inArray } from 'drizzle-orm';
+import { eq, and, or, like, sql, count as countFn, inArray, isNotNull, isNull, ne } from 'drizzle-orm';
 import {
   verifyAuth,
   getScopeWhere,
@@ -37,6 +37,7 @@ const createAssetSchema = z.object({
   stationId: z.number().int().positive(),
   departmentId: z.number().int().positive(),
   subLocation: z.string().max(120).optional().nullable(),
+  oldAssetId: z.string().max(100).optional().nullable(),
   assignedEmployeeId: z.number().int().positive().optional().nullable(),
   acquisitionDate: z.string(),
   warrantyExpiry: optionalDateStr,
@@ -66,6 +67,7 @@ export async function GET(req: NextRequest) {
     const stationId = searchParams.get('stationId');
     const departmentId = searchParams.get('departmentId');
     const subLocation = searchParams.get('subLocation')?.trim();
+    const hasOldId = searchParams.get('hasOldId');
     const ids = searchParams.get('ids');
     const { page, limit, offset } = clampPagination(searchParams.get('page'), searchParams.get('limit'), 50, 500);
 
@@ -90,12 +92,18 @@ export async function GET(req: NextRequest) {
     if (stationId && !scope.stationId) conditions.push(eq(assets.stationId, parseInt(stationId, 10)));
     if (departmentId) conditions.push(eq(assets.departmentId, parseInt(departmentId, 10)));
     if (subLocation) conditions.push(like(assets.subLocation, `%${subLocation}%`));
+    if (hasOldId === 'with') {
+      conditions.push(and(isNotNull(assets.oldAssetId), ne(assets.oldAssetId, '')));
+    } else if (hasOldId === 'without') {
+      conditions.push(or(isNull(assets.oldAssetId), eq(assets.oldAssetId, '')));
+    }
 
     if (search) {
       const term = `%${search}%`;
       conditions.push(
         or(
           like(assets.assetId, term),
+          like(assets.oldAssetId, term),
           like(assets.name, term),
           like(assets.serialNumber, term),
           like(assets.licensePlate, term),
@@ -113,6 +121,7 @@ export async function GET(req: NextRequest) {
     const dataQuery = db
       .select({
         assetId: assets.assetId,
+        oldAssetId: assets.oldAssetId,
         name: assets.name,
         brand: assets.brand,
         model: assets.model,
@@ -244,6 +253,7 @@ export async function POST(req: NextRequest) {
         const normalizedPurchaseValue =
           rawPv !== '' && Number.isFinite(Number(rawPv)) ? Number(rawPv).toFixed(2) : null;
         const normalizedSubLocation = rest.subLocation?.trim() || null;
+        const normalizedOldAssetId = rest.oldAssetId?.trim() || null;
 
         await tx.insert(assets).values({
           assetId,
@@ -254,6 +264,7 @@ export async function POST(req: NextRequest) {
           roadworthyExpiry: normalizeDateField(roadworthyExpiry),
           calibrationDueDate: normalizeDateField(calibrationDueDate),
           ...rest,
+          oldAssetId: normalizedOldAssetId,
           subLocation: normalizedSubLocation,
           purchaseValue: normalizedPurchaseValue,
           assignedEmployeeId: rest.assignedEmployeeId ?? null,
