@@ -479,11 +479,29 @@ export default function AssetRegisterPage() {
               </label>
               <input
                 type="text"
+                list="register-sublocations"
                 value={form.subLocation}
                 onChange={(e) => updateForm('subLocation', e.target.value)}
                 placeholder="e.g. Block B, 2nd Floor - Room 204"
                 className={inputClass}
               />
+              <datalist id="register-sublocations">
+                {Array.from(
+                  new Set<string>(
+                    (lookups.subLocations || [])
+                      .filter((sl: any) => {
+                        if (form.stationId && sl.stationId !== parseInt(form.stationId, 10)) return false;
+                        if (form.departmentId && sl.departmentId !== parseInt(form.departmentId, 10)) return false;
+                        return true;
+                      })
+                      .map((sl: any) => sl.name as string)
+                  )
+                )
+                  .sort()
+                  .map((loc) => (
+                    <option key={loc} value={loc} />
+                  ))}
+              </datalist>
             </div>
             <div>
               <label className={labelClass}>Department *</label>

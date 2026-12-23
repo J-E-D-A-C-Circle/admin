@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/db';
 import { assets, stations, assetCategories, disposals, users } from '@/db/schema';
-import { eq, and, gte, lte, sql } from 'drizzle-orm';
+import { eq, and, gte, lte, sql, like } from 'drizzle-orm';
 import {
   verifyAuth,
   getScopeWhere,
@@ -20,6 +20,8 @@ export async function GET(req: NextRequest) {
     const regionId = searchParams.get('regionId');
     const stationId = searchParams.get('stationId');
     const categoryId = searchParams.get('categoryId');
+    const departmentId = searchParams.get('departmentId');
+    const subLocation = searchParams.get('subLocation')?.trim();
     const startDate = parseStartOfDay(searchParams.get('startDate'));
     const endDate = parseEndOfDay(searchParams.get('endDate'));
 
@@ -31,6 +33,8 @@ export async function GET(req: NextRequest) {
     else if (stationId) conditions.push(eq(assets.stationId, parseInt(stationId, 10)));
 
     if (categoryId) conditions.push(eq(assets.categoryId, parseInt(categoryId, 10)));
+    if (departmentId) conditions.push(eq(assets.departmentId, parseInt(departmentId, 10)));
+    if (subLocation) conditions.push(like(assets.subLocation, `%${subLocation}%`));
     if (startDate) conditions.push(gte(assets.updatedAt, startDate));
     if (endDate) conditions.push(lte(assets.updatedAt, endDate));
 

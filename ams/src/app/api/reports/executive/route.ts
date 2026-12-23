@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/db';
 import { assets, stations, regions, assetCategories } from '@/db/schema';
-import { eq, and, ne, count as countFn, isNotNull, desc } from 'drizzle-orm';
+import { eq, and, ne, count as countFn, isNotNull, desc, like } from 'drizzle-orm';
 import { verifyAuth, getScopeWhere, unauthorizedResponse } from '@/lib/auth-helper';
 
 export async function GET(req: NextRequest) {
@@ -14,6 +14,8 @@ export async function GET(req: NextRequest) {
     const regionId = searchParams.get('regionId');
     const stationId = searchParams.get('stationId');
     const categoryId = searchParams.get('categoryId');
+    const departmentId = searchParams.get('departmentId');
+    const subLocation = searchParams.get('subLocation')?.trim();
 
     const baseConditions = [];
     if (scope.regionId) baseConditions.push(eq(assets.regionId, scope.regionId));
@@ -23,6 +25,8 @@ export async function GET(req: NextRequest) {
     else if (stationId) baseConditions.push(eq(assets.stationId, parseInt(stationId, 10)));
 
     if (categoryId) baseConditions.push(eq(assets.categoryId, parseInt(categoryId, 10)));
+    if (departmentId) baseConditions.push(eq(assets.departmentId, parseInt(departmentId, 10)));
+    if (subLocation) baseConditions.push(like(assets.subLocation, `%${subLocation}%`));
 
     const whereClause = baseConditions.length > 0 ? and(...baseConditions) : undefined;
 

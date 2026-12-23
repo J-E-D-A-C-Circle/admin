@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/db';
 import { assets, assetCategories, assetSubcategories, regions, stations, departments, employees } from '@/db/schema';
-import { eq, and, gte, lte, desc } from 'drizzle-orm';
+import { eq, and, gte, lte, desc, like } from 'drizzle-orm';
 import { verifyAuth, unauthorizedResponse, getScopeWhere } from '@/lib/auth-helper';
 import { ensureSchema } from '@/lib/ensureSchema';
 
@@ -22,6 +22,8 @@ export async function GET(req: NextRequest) {
     const regionId = parsePositiveInt(searchParams.get('regionId'));
     const stationId = parsePositiveInt(searchParams.get('stationId'));
     const categoryId = parsePositiveInt(searchParams.get('categoryId'));
+    const departmentId = parsePositiveInt(searchParams.get('departmentId'));
+    const subLocation = searchParams.get('subLocation')?.trim();
     const startDate = searchParams.get('startDate');
     const endDate = searchParams.get('endDate');
 
@@ -35,6 +37,8 @@ export async function GET(req: NextRequest) {
     else if (stationId) conditions.push(eq(assets.stationId, stationId));
 
     if (categoryId) conditions.push(eq(assets.categoryId, categoryId));
+    if (departmentId) conditions.push(eq(assets.departmentId, departmentId));
+    if (subLocation) conditions.push(like(assets.subLocation, `%${subLocation}%`));
 
     if (startDate) {
       const start = new Date(startDate);
@@ -66,6 +70,7 @@ export async function GET(req: NextRequest) {
         regionName: regions.name,
         stationName: stations.name,
         departmentName: departments.name,
+        subLocation: assets.subLocation,
         assignedEmployeeName: employees.name,
         purchaseValue: assets.purchaseValue,
         acquisitionDate: assets.acquisitionDate,

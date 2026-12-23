@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/db';
 import { assets, assetCategories, regions, stations, departments, disposals } from '@/db/schema';
-import { eq, and, desc, sql } from 'drizzle-orm';
+import { eq, and, desc, sql, like } from 'drizzle-orm';
 import {
   verifyAuth,
   getScopeWhere,
@@ -24,6 +24,8 @@ export async function GET(req: NextRequest) {
     const regionId = searchParams.get('regionId');
     const stationId = searchParams.get('stationId');
     const categoryId = searchParams.get('categoryId');
+    const departmentId = searchParams.get('departmentId');
+    const subLocation = searchParams.get('subLocation')?.trim();
     const startDate = parseStartOfDay(searchParams.get('startDate'));
     const endDate = parseEndOfDay(searchParams.get('endDate'));
 
@@ -33,6 +35,8 @@ export async function GET(req: NextRequest) {
     if (regionId && !scope.regionId) conditions.push(eq(assets.regionId, parseInt(regionId, 10)));
     if (stationId && !scope.stationId) conditions.push(eq(assets.stationId, parseInt(stationId, 10)));
     if (categoryId) conditions.push(eq(assets.categoryId, parseInt(categoryId, 10)));
+    if (departmentId) conditions.push(eq(assets.departmentId, parseInt(departmentId, 10)));
+    if (subLocation) conditions.push(like(assets.subLocation, `%${subLocation}%`));
     if (startDate) conditions.push(sql`COALESCE(${disposals.disposalDate}, ${assets.updatedAt}) >= ${startDate}`);
     if (endDate) conditions.push(sql`COALESCE(${disposals.disposalDate}, ${assets.updatedAt}) <= ${endDate}`);
 

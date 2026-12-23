@@ -172,6 +172,8 @@ export default function ReportsPage() {
   const [endDate, setEndDate] = useState('');
   const [regionId, setRegionId] = useState('');
   const [stationId, setStationId] = useState('');
+  const [departmentId, setDepartmentId] = useState('');
+  const [subLocation, setSubLocation] = useState('');
   const [categoryId, setCategoryId] = useState('');
 
   // Drawer states
@@ -213,21 +215,56 @@ export default function ReportsPage() {
     ? lookups.stations.filter((s: any) => s.regionId === parseInt(regionId))
     : lookups?.stations || [];
 
-  const handleGenerate = async () => {
-    if (!selectedReport) return;
+  const filteredSubLocations: string[] = Array.from(
+    new Set<string>(
+      (lookups?.subLocations || [])
+        .filter((sl: any) => {
+          if (regionId && sl.regionId !== parseInt(regionId, 10)) return false;
+          if (stationId && sl.stationId !== parseInt(stationId, 10)) return false;
+          if (departmentId && sl.departmentId !== parseInt(departmentId, 10)) return false;
+          return true;
+        })
+        .map((sl: any) => sl.name as string)
+    )
+  ).sort();
+
+  const handleGenerate = async (
+    reportKeyOverride?: string,
+    filterOverride?: {
+      startDate?: string;
+      endDate?: string;
+      regionId?: string;
+      stationId?: string;
+      departmentId?: string;
+      subLocation?: string;
+      categoryId?: string;
+    }
+  ) => {
+    const targetReport = reportKeyOverride ?? selectedReport;
+    if (!targetReport) return;
     setError('');
     setLoading(true);
     setResult(null);
 
+    const effStartDate = filterOverride?.startDate !== undefined ? filterOverride.startDate : startDate;
+    const effEndDate = filterOverride?.endDate !== undefined ? filterOverride.endDate : endDate;
+    const effRegionId = filterOverride?.regionId !== undefined ? filterOverride.regionId : regionId;
+    const effStationId = filterOverride?.stationId !== undefined ? filterOverride.stationId : stationId;
+    const effDepartmentId = filterOverride?.departmentId !== undefined ? filterOverride.departmentId : departmentId;
+    const effSubLocation = filterOverride?.subLocation !== undefined ? filterOverride.subLocation : subLocation;
+    const effCategoryId = filterOverride?.categoryId !== undefined ? filterOverride.categoryId : categoryId;
+
     try {
       const params: any = {};
-      if (startDate) params.startDate = startDate;
-      if (endDate) params.endDate = endDate;
-      if (regionId) params.regionId = regionId;
-      if (stationId) params.stationId = stationId;
-      if (categoryId) params.categoryId = categoryId;
+      if (effStartDate) params.startDate = effStartDate;
+      if (effEndDate) params.endDate = effEndDate;
+      if (effRegionId) params.regionId = effRegionId;
+      if (effStationId) params.stationId = effStationId;
+      if (effDepartmentId) params.departmentId = effDepartmentId;
+      if (effSubLocation.trim()) params.subLocation = effSubLocation.trim();
+      if (effCategoryId) params.categoryId = effCategoryId;
 
-      const data = await api.getReport(selectedReport, params);
+      const data = await api.getReport(targetReport, params);
       if (Array.isArray(data)) {
         setResult({ data });
       } else {
@@ -237,6 +274,31 @@ export default function ReportsPage() {
       setError(err.message || 'Failed to generate report.');
     } finally {
       setLoading(false);
+    }
+  };
+
+  const hasActiveReportFilters = Boolean(
+    startDate || endDate || regionId || stationId || departmentId || subLocation || categoryId
+  );
+
+  const handleResetFilters = () => {
+    setStartDate('');
+    setEndDate('');
+    setRegionId('');
+    setStationId('');
+    setDepartmentId('');
+    setSubLocation('');
+    setCategoryId('');
+    if (selectedReport) {
+      void handleGenerate(selectedReport, {
+        startDate: '',
+        endDate: '',
+        regionId: '',
+        stationId: '',
+        departmentId: '',
+        subLocation: '',
+        categoryId: '',
+      });
     }
   };
 
@@ -360,7 +422,10 @@ export default function ReportsPage() {
         {reportTypes.map((r) => (
           <button
             key={r.key}
-            onClick={() => { setSelectedReport(r.key); setResult(null); }}
+            onClick={() => {
+              setSelectedReport(r.key);
+              void handleGenerate(r.key);
+            }}
             className={`p-5 bg-slate-900 border rounded-xl text-left transition-all hover:border-slate-700 ${
               selectedReport === r.key
                 ? 'border-amber-500 ring-1 ring-amber-500/30'
@@ -376,11 +441,23 @@ export default function ReportsPage() {
 
       {selectedReport && (
         <div className="p-5 bg-slate-900 border border-slate-800 rounded-xl space-y-4">
-          <h2 className="text-sm font-bold text-white uppercase tracking-wider">
-            {reportTypes.find((r) => r.key === selectedReport)?.label} — Filters
-          </h2>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-sm font-bold text-white uppercase tracking-wider">
+              {reportTypes.find((r) => r.key === selectedReport)?.label} — Filters
+            </h2>
+            {hasActiveReportFilters && (
+              <button
+                type="button"
+                onClick={handleResetFilters}
+                className="text-xs font-medium text-amber-400 hover:text-amber-300 hover:underline"
+              >
+                Reset all filters
+              </button>
+            )}
+          </div>
 
-          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4">
+          {/* Top row: Date Range */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <label className="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-1.5">Start Date</label>
               <input type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} className={inputClass} />
@@ -389,9 +466,13 @@ export default function ReportsPage() {
               <label className="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-1.5">End Date</label>
               <input type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} className={inputClass} />
             </div>
+          </div>
+
+          {/* Bottom row: Dropdown Filters */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
             <div>
               <label className="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-1.5">Region</label>
-              <Select value={regionId || 'all'} onValueChange={(val) => { setRegionId(val === 'all' ? '' : val); setStationId(''); }}>
+              <Select value={regionId || 'all'} onValueChange={(val) => { setRegionId(val === 'all' ? '' : val); setStationId(''); setSubLocation(''); }}>
                 <SelectTrigger className="w-full">
                   <SelectValue placeholder="All Regions" />
                 </SelectTrigger>
@@ -405,7 +486,7 @@ export default function ReportsPage() {
             </div>
             <div>
               <label className="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-1.5">Station</label>
-              <Select value={stationId || 'all'} onValueChange={(val) => setStationId(val === 'all' ? '' : val)}>
+              <Select value={stationId || 'all'} onValueChange={(val) => { setStationId(val === 'all' ? '' : val); setSubLocation(''); }}>
                 <SelectTrigger className="w-full">
                   <SelectValue placeholder="All Stations" />
                 </SelectTrigger>
@@ -413,6 +494,34 @@ export default function ReportsPage() {
                   <SelectItem value="all">All Stations</SelectItem>
                   {filteredStations.map((s: any) => (
                     <SelectItem key={s.id} value={String(s.id)}>{s.name}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-1.5">Department</label>
+              <Select value={departmentId || 'all'} onValueChange={(val) => { setDepartmentId(val === 'all' ? '' : val); setSubLocation(''); }}>
+                <SelectTrigger className="w-full">
+                  <SelectValue placeholder="All Departments" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All Departments</SelectItem>
+                  {lookups?.departments?.map((d: any) => (
+                    <SelectItem key={d.id} value={String(d.id)}>{d.name}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-1.5">Sub-Location / Room</label>
+              <Select value={subLocation || 'all'} onValueChange={(val) => setSubLocation(val === 'all' ? '' : val)}>
+                <SelectTrigger className="w-full">
+                  <SelectValue placeholder="All Sub-Locations" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All Sub-Locations</SelectItem>
+                  {filteredSubLocations.map((loc) => (
+                    <SelectItem key={loc} value={loc}>{loc}</SelectItem>
                   ))}
                 </SelectContent>
               </Select>
@@ -435,7 +544,7 @@ export default function ReportsPage() {
 
           <div className="flex items-center space-x-3 pt-1">
             <button
-              onClick={handleGenerate}
+              onClick={() => void handleGenerate()}
               disabled={loading}
               className="flex items-center space-x-2 px-5 py-2.5 bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold rounded-lg text-sm disabled:opacity-60"
             >
@@ -554,7 +663,7 @@ export default function ReportsPage() {
                   <div className="bg-slate-900 border border-slate-800 rounded-xl p-4">
                     <h3 className="text-sm font-semibold text-white">Assets by Category</h3>
                     <p className="text-xs text-slate-400 mb-3">Distribution of asset count across categories</p>
-                    <div className="h-64">
+                    <div className="h-80">
                       <ResponsiveContainer width="100%" height="100%">
                         <BarChart data={result.charts.byCategory} margin={{ top: 8, right: 12, left: -16, bottom: 20 }}>
                           <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
@@ -570,7 +679,7 @@ export default function ReportsPage() {
                   <div className="bg-slate-900 border border-slate-800 rounded-xl p-4">
                     <h3 className="text-sm font-semibold text-white">Condition &amp; Status Mix</h3>
                     <p className="text-xs text-slate-400 mb-3">Share of Active, Maintenance, Damaged, Missing &amp; Obsolete</p>
-                    <div className="h-64">
+                    <div className="h-80">
                       <ResponsiveContainer width="100%" height="100%">
                         <PieChart>
                           <Pie
@@ -579,8 +688,8 @@ export default function ReportsPage() {
                             nameKey="name"
                             cx="50%"
                             cy="45%"
-                            innerRadius={45}
-                            outerRadius={75}
+                            innerRadius={55}
+                            outerRadius={95}
                             paddingAngle={3}
                           >
                             {result.charts.byStatus.map((entry: any, idx: number) => (
@@ -600,7 +709,7 @@ export default function ReportsPage() {
                   <div className="bg-slate-900 border border-slate-800 rounded-xl p-4">
                     <h3 className="text-sm font-semibold text-white">Top Stations by Volume</h3>
                     <p className="text-xs text-slate-400 mb-3">Stations holding the highest asset counts</p>
-                    <div className="h-64">
+                    <div className="h-80">
                       <ResponsiveContainer width="100%" height="100%">
                         <BarChart data={result.charts.byStation} layout="vertical" margin={{ top: 8, right: 16, left: 10, bottom: 8 }}>
                           <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
@@ -674,7 +783,7 @@ export default function ReportsPage() {
                 <div className="bg-slate-900 border border-slate-800 rounded-xl p-4">
                   <h3 className="text-sm font-semibold text-white">Assets by Status</h3>
                   <p className="text-xs text-slate-400 mb-3">Current lifecycle distribution</p>
-                  <div className="h-64">
+                  <div className="h-80">
                     <ResponsiveContainer width="100%" height="100%">
                       <PieChart>
                         <Pie
@@ -683,8 +792,8 @@ export default function ReportsPage() {
                           nameKey="name"
                           cx="50%"
                           cy="45%"
-                          innerRadius={45}
-                          outerRadius={75}
+                          innerRadius={55}
+                          outerRadius={95}
                           paddingAngle={3}
                         >
                           {(result.assetsByStatus || []).map((entry: any, idx: number) => (
@@ -704,7 +813,7 @@ export default function ReportsPage() {
                 <div className="bg-slate-900 border border-slate-800 rounded-xl p-4">
                   <h3 className="text-sm font-semibold text-white">Assets by Region</h3>
                   <p className="text-xs text-slate-400 mb-3">Regional inventory distribution</p>
-                  <div className="h-64">
+                  <div className="h-80">
                     <ResponsiveContainer width="100%" height="100%">
                       <BarChart data={(result.assetsByRegion || []).slice(0, 8)} margin={{ top: 8, right: 12, left: -16, bottom: 20 }}>
                         <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
@@ -950,7 +1059,7 @@ export default function ReportsPage() {
                 <p className="text-xs text-slate-400 mb-3">
                   Record volume grouped by station / category ({result.data.length} total records)
                 </p>
-                <div className="h-56">
+                <div className="h-80">
                   <ResponsiveContainer width="100%" height="100%">
                     <BarChart data={chartRows} margin={{ top: 8, right: 16, left: -16, bottom: 20 }}>
                       <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />

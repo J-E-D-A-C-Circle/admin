@@ -234,3 +234,11 @@ export const auditCampaignItems = mysqlTable('audit_campaign_items', {
   scannedByUserId: int('scanned_by_user_id').references(() => users.id, { onDelete: 'set null' }),
   notes: text('notes'),
 });
+
+export const subLocations = mysqlTable('sub_locations', {
+  id: int('id').primaryKey().autoincrement(),
+  name: varchar('name', { length: 120 }).notNull(),
+  stationId: int('station_id').notNull().references(() => stations.id, { onDelete: 'cascade' }),
+  departmentId: int('department_id').notNull().references(() => departments.id, { onDelete: 'cascade' }),
+  createdAt: datetime('created_at').default(sql`CURRENT_TIMESTAMP`).notNull(),
+});

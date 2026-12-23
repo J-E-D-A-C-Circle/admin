@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/db';
 import { assets, assetCategories, regions, stations, employees } from '@/db/schema';
-import { eq, and, ne, or, isNull, lte } from 'drizzle-orm';
+import { eq, and, ne, or, isNull, lte, like } from 'drizzle-orm';
 import { verifyAuth, getScopeWhere, unauthorizedResponse, forbiddenResponse } from '@/lib/auth-helper';
 
 export async function GET(req: NextRequest) {
@@ -17,6 +17,8 @@ export async function GET(req: NextRequest) {
     const regionId = searchParams.get('regionId');
     const stationId = searchParams.get('stationId');
     const categoryId = searchParams.get('categoryId');
+    const departmentId = searchParams.get('departmentId');
+    const subLocation = searchParams.get('subLocation')?.trim();
 
     const ninetyDaysAgo = new Date();
     ninetyDaysAgo.setDate(ninetyDaysAgo.getDate() - 90);
@@ -32,6 +34,8 @@ export async function GET(req: NextRequest) {
     if (regionId && !scope.regionId) conditions.push(eq(assets.regionId, parseInt(regionId, 10)));
     if (stationId && !scope.stationId) conditions.push(eq(assets.stationId, parseInt(stationId, 10)));
     if (categoryId) conditions.push(eq(assets.categoryId, parseInt(categoryId, 10)));
+    if (departmentId) conditions.push(eq(assets.departmentId, parseInt(departmentId, 10)));
+    if (subLocation) conditions.push(like(assets.subLocation, `%${subLocation}%`));
 
     const rows = await db
       .select({

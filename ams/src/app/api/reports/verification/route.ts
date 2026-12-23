@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/db';
 import { assets, stations } from '@/db/schema';
-import { eq, and, ne, gte, lte, count as countFn, isNotNull } from 'drizzle-orm';
+import { eq, and, ne, gte, lte, count as countFn, isNotNull, like } from 'drizzle-orm';
 import {
   verifyAuth,
   getScopeWhere,
@@ -20,6 +20,8 @@ export async function GET(req: NextRequest) {
     const regionId = searchParams.get('regionId');
     const stationId = searchParams.get('stationId');
     const categoryId = searchParams.get('categoryId');
+    const departmentId = searchParams.get('departmentId');
+    const subLocation = searchParams.get('subLocation')?.trim();
     const startDate = parseStartOfDay(searchParams.get('startDate'));
     const endDate = parseEndOfDay(searchParams.get('endDate'));
 
@@ -43,6 +45,8 @@ export async function GET(req: NextRequest) {
         ne(assets.status, 'Auctioned'),
       ];
       if (categoryId) expectedConditions.push(eq(assets.categoryId, parseInt(categoryId, 10)));
+      if (departmentId) expectedConditions.push(eq(assets.departmentId, parseInt(departmentId, 10)));
+      if (subLocation) expectedConditions.push(like(assets.subLocation, `%${subLocation}%`));
 
       const [expectedRes] = await db
         .select({ value: countFn() })
@@ -57,6 +61,8 @@ export async function GET(req: NextRequest) {
         isNotNull(assets.lastVerificationDate),
       ];
       if (categoryId) verifiedConditions.push(eq(assets.categoryId, parseInt(categoryId, 10)));
+      if (departmentId) verifiedConditions.push(eq(assets.departmentId, parseInt(departmentId, 10)));
+      if (subLocation) verifiedConditions.push(like(assets.subLocation, `%${subLocation}%`));
       if (startDate) verifiedConditions.push(gte(assets.lastVerificationDate, startDate));
       if (endDate) verifiedConditions.push(lte(assets.lastVerificationDate, endDate));
 

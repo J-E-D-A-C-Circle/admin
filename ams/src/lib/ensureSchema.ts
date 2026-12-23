@@ -531,6 +531,27 @@ async function runSchemaMigrations() {
         CONSTRAINT fk_notif_reads_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
       )
     `);
+
+    // 16. Ensure relational sub_locations table exists & backfill from existing assets
+    await poolConnection.query(`
+      CREATE TABLE IF NOT EXISTS sub_locations (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        name VARCHAR(120) NOT NULL,
+        station_id INT NOT NULL,
+        department_id INT NOT NULL,
+        created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        UNIQUE KEY uq_sub_locations_station_dept_name (station_id, department_id, name),
+        CONSTRAINT fk_sub_locations_station FOREIGN KEY (station_id) REFERENCES stations(id) ON DELETE CASCADE,
+        CONSTRAINT fk_sub_locations_dept FOREIGN KEY (department_id) REFERENCES departments(id) ON DELETE CASCADE
+      )
+    `);
+
+    await poolConnection.query(`
+      INSERT IGNORE INTO sub_locations (name, station_id, department_id)
+      SELECT DISTINCT TRIM(sub_location), station_id, department_id
+      FROM assets
+      WHERE sub_location IS NOT NULL AND TRIM(sub_location) <> ''
+    `);
   } catch (err) {
     console.error('ensureSchema warning:', err);
     // Reset so a subsequent request can retry if DB was warming up

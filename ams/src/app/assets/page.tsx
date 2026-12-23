@@ -51,6 +51,8 @@ export default function AssetsPage() {
   const [categoryId, setCategoryId] = useState('');
   const [regionId, setRegionId] = useState('');
   const [stationId, setStationId] = useState('');
+  const [departmentId, setDepartmentId] = useState('');
+  const [subLocation, setSubLocation] = useState('');
   const [filtersInitialized, setFiltersInitialized] = useState(false);
   const [exportingCsv, setExportingCsv] = useState(false);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
@@ -139,6 +141,8 @@ export default function AssetsPage() {
     categoryId?: string;
     regionId?: string;
     stationId?: string;
+    departmentId?: string;
+    subLocation?: string;
     page?: number;
     limit?: number;
   }) => {
@@ -150,6 +154,8 @@ export default function AssetsPage() {
         categoryId: override?.categoryId !== undefined ? override.categoryId : categoryId,
         regionId: override?.regionId !== undefined ? override.regionId : regionId,
         stationId: override?.stationId !== undefined ? override.stationId : stationId,
+        departmentId: override?.departmentId !== undefined ? override.departmentId : departmentId,
+        subLocation: override?.subLocation !== undefined ? override.subLocation : subLocation,
         page: override?.page !== undefined ? override.page : page,
         limit: override?.limit !== undefined ? override.limit : limit,
       });
@@ -167,7 +173,7 @@ export default function AssetsPage() {
     setSelectedIds([]);
     loadAssets();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [filtersInitialized, page, limit, appliedSearch, status, categoryId, regionId, stationId]);
+  }, [filtersInitialized, page, limit, appliedSearch, status, categoryId, regionId, stationId, departmentId, subLocation]);
 
   useEffect(() => {
     if (typeof window !== 'undefined') {
@@ -177,6 +183,8 @@ export default function AssetsPage() {
       const qCategory = params.get('categoryId') || '';
       const qRegion = params.get('regionId') || '';
       const qStation = params.get('stationId') || '';
+      const qDepartment = params.get('departmentId') || '';
+      const qSubLocation = params.get('subLocation') || '';
       if (qSearch) {
         setSearch(qSearch);
         setAppliedSearch(qSearch);
@@ -185,6 +193,8 @@ export default function AssetsPage() {
       if (qCategory) setCategoryId(qCategory);
       if (qRegion) setRegionId(qRegion);
       if (qStation) setStationId(qStation);
+      if (qDepartment) setDepartmentId(qDepartment);
+      if (qSubLocation) setSubLocation(qSubLocation);
     }
     setFiltersInitialized(true);
 
@@ -203,7 +213,7 @@ export default function AssetsPage() {
     if (u) {
       try {
         setUserRole(JSON.parse(u).role || '');
-      } catch {}
+      } catch { }
     }
   }, []);
 
@@ -312,7 +322,7 @@ export default function AssetsPage() {
       });
 
       setDisposeSuccess('Asset marked as obsolete successfully!');
-      
+
       // Reload drawer details and main asset list
       const [asset, history] = await Promise.all([
         api.getAsset(drawerAsset.assetId),
@@ -408,6 +418,8 @@ export default function AssetsPage() {
           categoryId,
           regionId,
           stationId,
+          departmentId,
+          subLocation,
           page: currentPage,
           limit: batchLimit,
         });
@@ -497,7 +509,7 @@ export default function AssetsPage() {
 
   const toggleRowExpand = async (assetId: string) => {
     const isCurrentlyExpanded = !!expandedAssets[assetId];
-    
+
     setExpandedAssets(prev => ({
       ...prev,
       [assetId]: !isCurrentlyExpanded
@@ -624,7 +636,20 @@ export default function AssetsPage() {
     }
   };
 
-  const hasActiveFilters = Boolean(search || appliedSearch || categoryId || regionId || stationId || status);
+  const filteredSubLocations: string[] = Array.from(
+    new Set<string>(
+      (lookups.subLocations || [])
+        .filter((sl: any) => {
+          if (regionId && sl.regionId !== parseInt(regionId, 10)) return false;
+          if (stationId && sl.stationId !== parseInt(stationId, 10)) return false;
+          if (departmentId && sl.departmentId !== parseInt(departmentId, 10)) return false;
+          return true;
+        })
+        .map((sl: any) => sl.name as string)
+    )
+  ).sort();
+
+  const hasActiveFilters = Boolean(search || appliedSearch || categoryId || regionId || stationId || departmentId || subLocation || status);
 
   const resetFilters = () => {
     setSearch('');
@@ -632,12 +657,14 @@ export default function AssetsPage() {
     setCategoryId('');
     setRegionId('');
     setStationId('');
+    setDepartmentId('');
+    setSubLocation('');
     setStatus('');
     setPage(1);
     if (typeof window !== 'undefined' && window.location.search) {
       window.history.replaceState({}, '', '/assets');
     }
-    loadAssets({ search: '', categoryId: '', regionId: '', stationId: '', status: '', page: 1 });
+    loadAssets({ search: '', categoryId: '', regionId: '', stationId: '', departmentId: '', subLocation: '', status: '', page: 1 });
   };
 
   const totalPages = Math.ceil(total / limit);
@@ -686,6 +713,8 @@ export default function AssetsPage() {
                 if (categoryId) urlParams.set('categoryId', categoryId);
                 if (regionId) urlParams.set('regionId', regionId);
                 if (stationId) urlParams.set('stationId', stationId);
+                if (departmentId) urlParams.set('departmentId', departmentId);
+                if (subLocation) urlParams.set('subLocation', subLocation);
                 urlParams.set('limit', '1000');
               }
               window.open(`/assets/print-labels?${urlParams.toString()}`, '_blank');
@@ -766,31 +795,31 @@ export default function AssetsPage() {
       )}
 
       {/* Filter panel */}
-      <Card className="p-4 bg-slate-900/80 border-slate-800">
-        <div className="grid grid-cols-1 md:grid-cols-5 gap-3">
-          {/* Search */}
-          <div className="relative">
-            <span className="absolute inset-y-0 left-0 flex items-center pl-3 text-slate-500 pointer-events-none">
-              <Search className="w-4 h-4" />
-            </span>
-            <input
-              type="text"
-              placeholder="Search assets... (Enter)"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') {
-                  setPage(1);
-                  setAppliedSearch(search);
-                  if (page === 1 && appliedSearch === search) {
-                    loadAssets({ search, page: 1 });
-                  }
+      <Card className="p-4 bg-slate-900/80 border-slate-800 space-y-3">
+        {/* Search */}
+        <div className="relative">
+          <span className="absolute inset-y-0 left-0 flex items-center pl-3 text-slate-500 pointer-events-none">
+            <Search className="w-4 h-4" />
+          </span>
+          <input
+            type="text"
+            placeholder="Search by Asset ID, name, serial number, license plate... (Press Enter)"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                setPage(1);
+                setAppliedSearch(search);
+                if (page === 1 && appliedSearch === search) {
+                  loadAssets({ search, page: 1 });
                 }
-              }}
-              className="w-full pl-9 pr-4 py-2 bg-slate-950/80 border border-slate-800 focus:border-amber-500/60 focus:ring-1 focus:ring-amber-500/40 rounded-lg text-slate-200 text-sm placeholder-slate-500 focus:outline-none transition-all"
-            />
-          </div>
+              }
+            }}
+            className="w-full pl-9 pr-4 py-2 bg-slate-950/80 border border-slate-800 focus:border-amber-500/60 focus:ring-1 focus:ring-amber-500/40 rounded-lg text-slate-200 text-sm placeholder-slate-500 focus:outline-none transition-all"
+          />
+        </div>
 
+        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
           {/* Category */}
           <Select value={categoryId || 'all'} onValueChange={(val) => setCategoryId(val === 'all' ? '' : val)}>
             <SelectTrigger className="w-full bg-slate-950/80 border-slate-800">
@@ -807,7 +836,7 @@ export default function AssetsPage() {
           </Select>
 
           {/* Region */}
-          <Select value={regionId || 'all'} onValueChange={(val) => setRegionId(val === 'all' ? '' : val)}>
+          <Select value={regionId || 'all'} onValueChange={(val) => { setRegionId(val === 'all' ? '' : val); setStationId(''); setSubLocation(''); setPage(1); }}>
             <SelectTrigger className="w-full bg-slate-950/80 border-slate-800">
               <SelectValue placeholder="All Regions" />
             </SelectTrigger>
@@ -822,7 +851,7 @@ export default function AssetsPage() {
           </Select>
 
           {/* Station */}
-          <Select value={stationId || 'all'} onValueChange={(val) => setStationId(val === 'all' ? '' : val)}>
+          <Select value={stationId || 'all'} onValueChange={(val) => { setStationId(val === 'all' ? '' : val); setSubLocation(''); setPage(1); }}>
             <SelectTrigger className="w-full bg-slate-950/80 border-slate-800">
               <SelectValue placeholder="All Stations" />
             </SelectTrigger>
@@ -831,6 +860,49 @@ export default function AssetsPage() {
               {filteredStations.map((s: any) => (
                 <SelectItem key={s.id} value={String(s.id)}>
                   {s.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+
+          {/* Department */}
+          <Select
+            value={departmentId || 'all'}
+            onValueChange={(val) => {
+              setDepartmentId(val === 'all' ? '' : val);
+              setSubLocation('');
+              setPage(1);
+            }}
+          >
+            <SelectTrigger className="w-full bg-slate-950/80 border-slate-800">
+              <SelectValue placeholder="All Departments" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All Departments</SelectItem>
+              {lookups.departments?.map((d: any) => (
+                <SelectItem key={d.id} value={String(d.id)}>
+                  {d.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+
+          {/* Sub-Location / Room */}
+          <Select
+            value={subLocation || 'all'}
+            onValueChange={(val) => {
+              setSubLocation(val === 'all' ? '' : val);
+              setPage(1);
+            }}
+          >
+            <SelectTrigger className="w-full bg-slate-950/80 border-slate-800">
+              <SelectValue placeholder="All Sub-Locations" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All Sub-Locations</SelectItem>
+              {filteredSubLocations.map((loc) => (
+                <SelectItem key={loc} value={loc}>
+                  {loc}
                 </SelectItem>
               ))}
             </SelectContent>
@@ -879,259 +951,258 @@ export default function AssetsPage() {
           </div>
         ) : (
           <>
-          {/* Mobile Card View */}
-          <div className="md:hidden space-y-3 p-3">
-            {assets.map((asset) => (
-              <div 
-                key={`mobile-${asset.assetId}`}
-                className="bg-slate-900/90 border border-slate-800 rounded-xl overflow-hidden shadow-sm flex flex-col hover:border-slate-700 transition-colors"
-              >
-                <div 
-                  className="p-3 cursor-pointer hover:bg-slate-800/30 transition-colors"
-                  onClick={() => router.push(`/assets/${encodeURIComponent(asset.assetId)}`)}
+            {/* Mobile Card View */}
+            <div className="md:hidden space-y-3 p-3">
+              {assets.map((asset) => (
+                <div
+                  key={`mobile-${asset.assetId}`}
+                  className="bg-slate-900/90 border border-slate-800 rounded-xl overflow-hidden shadow-sm flex flex-col hover:border-slate-700 transition-colors"
                 >
-                  <div className="flex justify-between items-start mb-2.5 gap-2">
-                    <div className="flex space-x-3 items-center flex-1 min-w-0">
-                      <div className="w-10 h-10 rounded-lg bg-slate-800/50 border border-slate-700/50 flex items-center justify-center flex-shrink-0 shadow-sm text-amber-500">
-                        <Package className="w-5 h-5" />
+                  <div
+                    className="p-3 cursor-pointer hover:bg-slate-800/30 transition-colors"
+                    onClick={() => router.push(`/assets/${encodeURIComponent(asset.assetId)}`)}
+                  >
+                    <div className="flex justify-between items-start mb-2.5 gap-2">
+                      <div className="flex space-x-3 items-center flex-1 min-w-0">
+                        <div className="w-10 h-10 rounded-lg bg-slate-800/50 border border-slate-700/50 flex items-center justify-center flex-shrink-0 shadow-sm text-amber-500">
+                          <Package className="w-5 h-5" />
+                        </div>
+                        <div className="flex-1 min-w-0">
+                          <h3 className="font-semibold text-slate-200 text-sm leading-tight truncate">{asset.name}</h3>
+                          <p className="text-[10px] text-amber-400 font-mono mt-0.5">{asset.assetId}</p>
+                        </div>
                       </div>
-                      <div className="flex-1 min-w-0">
-                        <h3 className="font-semibold text-slate-200 text-sm leading-tight truncate">{asset.name}</h3>
-                        <p className="text-[10px] text-amber-400 font-mono mt-0.5">{asset.assetId}</p>
+                      {renderStatusBadge(asset.status)}
+                    </div>
+
+                    <div className="bg-slate-950/40 rounded-lg p-2.5 grid grid-cols-2 gap-y-2 gap-x-2 text-xs mb-1">
+                      <div>
+                        <span className="text-slate-500 block mb-0.5 text-[10px] uppercase font-semibold">Station</span>
+                        <span className="font-medium text-slate-300">{asset.stationName || '—'}</span>
+                      </div>
+                      <div>
+                        <span className="text-slate-500 block mb-0.5 text-[10px] uppercase font-semibold">Department</span>
+                        <span className="font-medium text-slate-300">{asset.departmentName || '—'}</span>
+                      </div>
+                      <div>
+                        <span className="text-slate-500 block mb-0.5 text-[10px] uppercase font-semibold">Category</span>
+                        <span className="font-medium text-slate-300">{asset.categoryName || '—'}</span>
+                      </div>
+                      <div>
+                        <span className="text-slate-500 block mb-0.5 text-[10px] uppercase font-semibold">Serial Number</span>
+                        <span className="font-mono text-slate-300 text-xs">{asset.serialNumber || '—'}</span>
                       </div>
                     </div>
-                    {renderStatusBadge(asset.status)}
                   </div>
-                  
-                  <div className="bg-slate-950/40 rounded-lg p-2.5 grid grid-cols-2 gap-y-2 gap-x-2 text-xs mb-1">
-                    <div>
-                      <span className="text-slate-500 block mb-0.5 text-[10px] uppercase font-semibold">Station</span>
-                      <span className="font-medium text-slate-300">{asset.stationName || '—'}</span>
-                    </div>
-                    <div>
-                      <span className="text-slate-500 block mb-0.5 text-[10px] uppercase font-semibold">Department</span>
-                      <span className="font-medium text-slate-300">{asset.departmentName || '—'}</span>
-                    </div>
-                    <div>
-                      <span className="text-slate-500 block mb-0.5 text-[10px] uppercase font-semibold">Category</span>
-                      <span className="font-medium text-slate-300">{asset.categoryName || '—'}</span>
-                    </div>
-                    <div>
-                      <span className="text-slate-500 block mb-0.5 text-[10px] uppercase font-semibold">Serial Number</span>
-                      <span className="font-mono text-slate-300 text-xs">{asset.serialNumber || '—'}</span>
-                    </div>
-                  </div>
-                </div>
 
-                <div className="border-t border-slate-800 px-3 py-2 flex items-center justify-between bg-slate-950/20 mt-auto">
-                  <label className="flex items-center space-x-2 cursor-pointer" onClick={(e) => e.stopPropagation()}>
-                    <input
-                      type="checkbox"
-                      checked={selectedIds.includes(asset.assetId)}
-                      onChange={(e) => {
-                        if (e.target.checked) {
-                          setSelectedIds((prev) => [...prev, asset.assetId]);
-                        } else {
-                          setSelectedIds((prev) => prev.filter((id) => id !== asset.assetId));
-                        }
-                      }}
-                      className="w-4 h-4 rounded border-slate-700 bg-slate-950 text-amber-500 focus:ring-amber-500 focus:ring-offset-0"
-                    />
-                    <span className="text-xs font-medium text-slate-400">Select</span>
-                  </label>
-                  
-                  <div className="flex items-center space-x-1" onClick={(e) => e.stopPropagation()}>
-                    <button onClick={() => openDrawer(asset.assetId)} className="p-1.5 text-slate-400 hover:text-white rounded-md hover:bg-slate-800 transition-colors">
-                      <Eye className="w-4 h-4" />
-                    </button>
-                    <button onClick={() => window.open(`/assets/${encodeURIComponent(asset.assetId)}/label`, '_blank')} className="p-1.5 text-slate-400 hover:text-amber-500 rounded-md hover:bg-slate-800 transition-colors">
-                      <QrCode className="w-4 h-4" />
-                    </button>
-                    {(userRole === 'Super Admin' || userRole === 'Asset Officer') && (
-                      <button onClick={() => openDrawerToEdit(asset.assetId)} className="p-1.5 text-slate-400 hover:text-white rounded-md hover:bg-slate-800 transition-colors">
-                        <Edit className="w-4 h-4" />
-                      </button>
-                    )}
-                    {userRole === 'Super Admin' && (
-                      <button onClick={() => handleDeleteAsset(asset.assetId)} className="p-1.5 text-slate-400 hover:text-red-400 rounded-md hover:bg-red-500/10 transition-colors">
-                        <Trash2 className="w-4 h-4" />
-                      </button>
-                    )}
-                  </div>
-                </div>
-              </div>
-            ))}
-          </div>
+                  <div className="border-t border-slate-800 px-3 py-2 flex items-center justify-between bg-slate-950/20 mt-auto">
+                    <label className="flex items-center space-x-2 cursor-pointer" onClick={(e) => e.stopPropagation()}>
+                      <input
+                        type="checkbox"
+                        checked={selectedIds.includes(asset.assetId)}
+                        onChange={(e) => {
+                          if (e.target.checked) {
+                            setSelectedIds((prev) => [...prev, asset.assetId]);
+                          } else {
+                            setSelectedIds((prev) => prev.filter((id) => id !== asset.assetId));
+                          }
+                        }}
+                        className="w-4 h-4 rounded border-slate-700 bg-slate-950 text-amber-500 focus:ring-amber-500 focus:ring-offset-0"
+                      />
+                      <span className="text-xs font-medium text-slate-400">Select</span>
+                    </label>
 
-          {/* Desktop Table View */}
-          <div className="hidden md:block overflow-x-auto">
-            <table className="w-full text-left border-collapse">
-              <thead>
-                <tr className="border-b border-slate-800 bg-slate-950/60 text-xs font-semibold text-slate-400 uppercase tracking-wider">
-                  <th className="py-3.5 px-3 w-10 text-center"></th>
-                  <th className="py-3.5 px-2 w-10 text-center">
-                    <input
-                      type="checkbox"
-                      checked={assets.length > 0 && selectedIds.length === assets.length}
-                      onChange={(e) => {
-                        if (e.target.checked) {
-                          setSelectedIds(assets.map((a) => a.assetId));
-                        } else {
-                          setSelectedIds([]);
-                        }
-                      }}
-                      className="w-4 h-4 rounded border-slate-700 bg-slate-950 text-amber-500 focus:ring-amber-500/50 focus:ring-offset-0 focus:outline-none"
-                    />
-                  </th>
-                  <th className="py-3.5 px-4">Asset ID</th>
-                  <th className="py-3.5 px-4">Name</th>
-                  <th className="py-3.5 px-4">Station</th>
-                  <th className="py-3.5 px-4">Department</th>
-                  <th className="py-3.5 px-4">Category</th>
-                  <th className="py-3.5 px-4 text-center">Status</th>
-                  <th className="py-3.5 px-4">Serial Number</th>
-                  <th className="py-3.5 px-4 text-center">Actions</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-800 text-sm text-slate-200">
-                {assets.map((asset) => (
-                  <React.Fragment key={asset.assetId}>
-                    <tr 
-                      className={`hover:bg-slate-800/40 transition-colors cursor-pointer ${
-                        selectedIds.includes(asset.assetId) ? 'bg-amber-500/5' : ''
-                      }`}
-                      onClick={() => router.push(`/assets/${encodeURIComponent(asset.assetId)}`)}
-                    >
-                      <td className="py-3.5 px-3 text-center" onClick={(e) => e.stopPropagation()}>
-                        <button
-                          onClick={() => toggleRowExpand(asset.assetId)}
-                          className="p-1 text-slate-500 hover:text-white rounded hover:bg-slate-800/50 transition-colors focus:outline-none"
-                        >
-                          {expandedAssets[asset.assetId] ? (
-                            <ChevronDown className="w-4 h-4 text-slate-400" />
-                          ) : (
-                            <ChevronRight className="w-4 h-4 text-slate-400" />
-                          )}
+                    <div className="flex items-center space-x-1" onClick={(e) => e.stopPropagation()}>
+                      <button onClick={() => openDrawer(asset.assetId)} className="p-1.5 text-slate-400 hover:text-white rounded-md hover:bg-slate-800 transition-colors">
+                        <Eye className="w-4 h-4" />
+                      </button>
+                      <button onClick={() => window.open(`/assets/${encodeURIComponent(asset.assetId)}/label`, '_blank')} className="p-1.5 text-slate-400 hover:text-amber-500 rounded-md hover:bg-slate-800 transition-colors">
+                        <QrCode className="w-4 h-4" />
+                      </button>
+                      {(userRole === 'Super Admin' || userRole === 'Asset Officer') && (
+                        <button onClick={() => openDrawerToEdit(asset.assetId)} className="p-1.5 text-slate-400 hover:text-white rounded-md hover:bg-slate-800 transition-colors">
+                          <Edit className="w-4 h-4" />
                         </button>
-                      </td>
-                      <td className="py-3.5 px-2 text-center" onClick={(e) => e.stopPropagation()}>
-                        <input
-                          type="checkbox"
-                          checked={selectedIds.includes(asset.assetId)}
-                          onChange={(e) => {
-                            if (e.target.checked) {
-                              setSelectedIds((prev) => [...prev, asset.assetId]);
-                            } else {
-                              setSelectedIds((prev) => prev.filter((id) => id !== asset.assetId));
-                            }
-                          }}
-                          className="w-4 h-4 rounded border-slate-700 bg-slate-950 text-amber-500 focus:ring-amber-500/50 focus:ring-offset-0 focus:outline-none"
-                        />
-                      </td>
-                      <td className="py-3.5 px-4 font-mono font-medium text-amber-400 text-xs whitespace-nowrap">{asset.assetId}</td>
-                      <td className="py-3.5 px-4 font-medium">{asset.name}</td>
-                      <td className="py-3.5 px-4 text-slate-300">{asset.stationName || '—'}</td>
-                      <td className="py-3.5 px-4 text-slate-300">{asset.departmentName || '—'}</td>
-                      <td className="py-3.5 px-4 text-slate-300">{asset.categoryName || '—'}</td>
-                      <td className="py-3.5 px-4 text-center whitespace-nowrap">
-                        {renderStatusBadge(asset.status)}
-                      </td>
-                      <td className="py-3.5 px-4 text-slate-400 font-mono text-xs whitespace-nowrap">{asset.serialNumber}</td>
-                      <td className="py-4 px-4 text-center" onClick={(e) => e.stopPropagation()}>
-                        <div className="flex items-center justify-center space-x-2">
-                          <button
-                            onClick={() => openDrawer(asset.assetId)}
-                            title="View Details"
-                            className="p-1 text-slate-400 hover:text-white rounded hover:bg-slate-800 transition-colors"
-                          >
-                            <Eye className="w-4 h-4" />
-                          </button>
+                      )}
+                      {userRole === 'Super Admin' && (
+                        <button onClick={() => handleDeleteAsset(asset.assetId)} className="p-1.5 text-slate-400 hover:text-red-400 rounded-md hover:bg-red-500/10 transition-colors">
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
 
+            {/* Desktop Table View */}
+            <div className="hidden md:block overflow-x-auto">
+              <table className="w-full text-left border-collapse">
+                <thead>
+                  <tr className="border-b border-slate-800 bg-slate-950/60 text-xs font-semibold text-slate-400 uppercase tracking-wider">
+                    <th className="py-3.5 px-3 w-10 text-center"></th>
+                    <th className="py-3.5 px-2 w-10 text-center">
+                      <input
+                        type="checkbox"
+                        checked={assets.length > 0 && selectedIds.length === assets.length}
+                        onChange={(e) => {
+                          if (e.target.checked) {
+                            setSelectedIds(assets.map((a) => a.assetId));
+                          } else {
+                            setSelectedIds([]);
+                          }
+                        }}
+                        className="w-4 h-4 rounded border-slate-700 bg-slate-950 text-amber-500 focus:ring-amber-500/50 focus:ring-offset-0 focus:outline-none"
+                      />
+                    </th>
+                    <th className="py-3.5 px-4">Asset ID</th>
+                    <th className="py-3.5 px-4">Name</th>
+                    <th className="py-3.5 px-4">Station</th>
+                    <th className="py-3.5 px-4">Department</th>
+                    <th className="py-3.5 px-4">Category</th>
+                    <th className="py-3.5 px-4 text-center">Status</th>
+                    <th className="py-3.5 px-4">Serial Number</th>
+                    <th className="py-3.5 px-4 text-center">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-800 text-sm text-slate-200">
+                  {assets.map((asset) => (
+                    <React.Fragment key={asset.assetId}>
+                      <tr
+                        className={`hover:bg-slate-800/40 transition-colors cursor-pointer ${selectedIds.includes(asset.assetId) ? 'bg-amber-500/5' : ''
+                          }`}
+                        onClick={() => router.push(`/assets/${encodeURIComponent(asset.assetId)}`)}
+                      >
+                        <td className="py-3.5 px-3 text-center" onClick={(e) => e.stopPropagation()}>
                           <button
-                            onClick={() => window.open(`/assets/${encodeURIComponent(asset.assetId)}/label`, '_blank')}
-                            title="Print QR Label"
-                            className="p-1 text-slate-400 hover:text-amber-500 rounded hover:bg-slate-800 transition-colors"
+                            onClick={() => toggleRowExpand(asset.assetId)}
+                            className="p-1 text-slate-500 hover:text-white rounded hover:bg-slate-800/50 transition-colors focus:outline-none"
                           >
-                            <QrCode className="w-4 h-4" />
+                            {expandedAssets[asset.assetId] ? (
+                              <ChevronDown className="w-4 h-4 text-slate-400" />
+                            ) : (
+                              <ChevronRight className="w-4 h-4 text-slate-400" />
+                            )}
                           </button>
-                          
-                          {(userRole === 'Super Admin' || userRole === 'Asset Officer') && (
+                        </td>
+                        <td className="py-3.5 px-2 text-center" onClick={(e) => e.stopPropagation()}>
+                          <input
+                            type="checkbox"
+                            checked={selectedIds.includes(asset.assetId)}
+                            onChange={(e) => {
+                              if (e.target.checked) {
+                                setSelectedIds((prev) => [...prev, asset.assetId]);
+                              } else {
+                                setSelectedIds((prev) => prev.filter((id) => id !== asset.assetId));
+                              }
+                            }}
+                            className="w-4 h-4 rounded border-slate-700 bg-slate-950 text-amber-500 focus:ring-amber-500/50 focus:ring-offset-0 focus:outline-none"
+                          />
+                        </td>
+                        <td className="py-3.5 px-4 font-mono font-medium text-amber-400 text-xs whitespace-nowrap">{asset.assetId}</td>
+                        <td className="py-3.5 px-4 font-medium">{asset.name}</td>
+                        <td className="py-3.5 px-4 text-slate-300">{asset.stationName || '—'}</td>
+                        <td className="py-3.5 px-4 text-slate-300">{asset.departmentName || '—'}</td>
+                        <td className="py-3.5 px-4 text-slate-300">{asset.categoryName || '—'}</td>
+                        <td className="py-3.5 px-4 text-center whitespace-nowrap">
+                          {renderStatusBadge(asset.status)}
+                        </td>
+                        <td className="py-3.5 px-4 text-slate-400 font-mono text-xs whitespace-nowrap">{asset.serialNumber}</td>
+                        <td className="py-4 px-4 text-center" onClick={(e) => e.stopPropagation()}>
+                          <div className="flex items-center justify-center space-x-2">
                             <button
-                              onClick={() => openDrawerToEdit(asset.assetId)}
-                              title="Edit Asset"
+                              onClick={() => openDrawer(asset.assetId)}
+                              title="View Details"
                               className="p-1 text-slate-400 hover:text-white rounded hover:bg-slate-800 transition-colors"
                             >
-                              <Edit className="w-4 h-4" />
+                              <Eye className="w-4 h-4" />
                             </button>
-                          )}
-                          
-                          {userRole === 'Super Admin' && (
+
                             <button
-                              onClick={() => handleDeleteAsset(asset.assetId)}
-                              title="Delete Asset"
-                              className="p-1 text-red-400 hover:text-red-300 rounded hover:bg-red-500/10 transition-colors"
+                              onClick={() => window.open(`/assets/${encodeURIComponent(asset.assetId)}/label`, '_blank')}
+                              title="Print QR Label"
+                              className="p-1 text-slate-400 hover:text-amber-500 rounded hover:bg-slate-800 transition-colors"
                             >
-                              <Trash2 className="w-4 h-4" />
+                              <QrCode className="w-4 h-4" />
                             </button>
-                          )}
-                        </div>
-                      </td>
-                    </tr>
-                    {expandedAssets[asset.assetId] && (
-                      <tr className="bg-slate-950/20">
-                        <td colSpan={10} className="p-4 px-8 border-b border-slate-800/50">
-                          <div className="space-y-3">
-                            <div className="flex items-center justify-between">
-                              <span className="text-xs font-bold text-slate-400 uppercase tracking-wider">Asset Update History</span>
-                              {logsLoading[asset.assetId] && <Loader2 className="w-4 h-4 animate-spin text-amber-500" />}
-                            </div>
-                            
-                            {logsLoading[asset.assetId] ? (
-                              <div className="py-4 text-center text-xs text-slate-500">Loading update logs...</div>
-                            ) : !expandedAssetLogs[asset.assetId] || expandedAssetLogs[asset.assetId].length === 0 ? (
-                              <div className="py-2 text-xs text-slate-500 italic">No update logs found for this asset.</div>
-                            ) : (
-                              <div className="grid grid-cols-2 gap-2">
-                                {expandedAssetLogs[asset.assetId].map((h: any) => {
-                                  const changes = h.description.split('; ');
-                                  return (
-                                    <div key={h.id} className="p-2 rounded-lg border border-slate-800/80 bg-slate-950/40 text-xs flex flex-col gap-1.5">
-                                      {/* Header: action type badge + timestamp */}
-                                      <div className="flex items-center justify-between gap-2">
-                                        <span className="px-1.5 py-0.5 bg-slate-800 text-slate-300 rounded text-[10px] font-bold uppercase tracking-wide">
-                                          {h.actionType.replace(/([A-Z])/g, ' $1').trim()}
-                                        </span>
-                                        <span className="text-[10px] text-slate-500 font-mono whitespace-nowrap">
-                                          {new Date(h.createdAt).toLocaleString()}
-                                        </span>
-                                      </div>
-                                      {/* Change lines */}
-                                      <ul className="space-y-0.5">
-                                        {changes.map((change: string, i: number) => (
-                                          <li key={i} className="text-slate-300 leading-snug flex items-start gap-1">
-                                            <span className="text-amber-500 flex-shrink-0">›</span>
-                                            <span>{change.trim()}</span>
-                                          </li>
-                                        ))}
-                                      </ul>
-                                      {/* Footer: actor */}
-                                      <div className="text-[10px] text-slate-500 border-t border-slate-800/60 pt-1">
-                                        By: <span className="font-semibold text-slate-400">{h.userName} ({h.userUsername})</span>
-                                      </div>
-                                    </div>
-                                  );
-                                })}
-                              </div>
+
+                            {(userRole === 'Super Admin' || userRole === 'Asset Officer') && (
+                              <button
+                                onClick={() => openDrawerToEdit(asset.assetId)}
+                                title="Edit Asset"
+                                className="p-1 text-slate-400 hover:text-white rounded hover:bg-slate-800 transition-colors"
+                              >
+                                <Edit className="w-4 h-4" />
+                              </button>
+                            )}
+
+                            {userRole === 'Super Admin' && (
+                              <button
+                                onClick={() => handleDeleteAsset(asset.assetId)}
+                                title="Delete Asset"
+                                className="p-1 text-red-400 hover:text-red-300 rounded hover:bg-red-500/10 transition-colors"
+                              >
+                                <Trash2 className="w-4 h-4" />
+                              </button>
                             )}
                           </div>
                         </td>
                       </tr>
-                    )}
-                  </React.Fragment>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                      {expandedAssets[asset.assetId] && (
+                        <tr className="bg-slate-950/20">
+                          <td colSpan={10} className="p-4 px-8 border-b border-slate-800/50">
+                            <div className="space-y-3">
+                              <div className="flex items-center justify-between">
+                                <span className="text-xs font-bold text-slate-400 uppercase tracking-wider">Asset Update History</span>
+                                {logsLoading[asset.assetId] && <Loader2 className="w-4 h-4 animate-spin text-amber-500" />}
+                              </div>
+
+                              {logsLoading[asset.assetId] ? (
+                                <div className="py-4 text-center text-xs text-slate-500">Loading update logs...</div>
+                              ) : !expandedAssetLogs[asset.assetId] || expandedAssetLogs[asset.assetId].length === 0 ? (
+                                <div className="py-2 text-xs text-slate-500 italic">No update logs found for this asset.</div>
+                              ) : (
+                                <div className="grid grid-cols-2 gap-2">
+                                  {expandedAssetLogs[asset.assetId].map((h: any) => {
+                                    const changes = h.description.split('; ');
+                                    return (
+                                      <div key={h.id} className="p-2 rounded-lg border border-slate-800/80 bg-slate-950/40 text-xs flex flex-col gap-1.5">
+                                        {/* Header: action type badge + timestamp */}
+                                        <div className="flex items-center justify-between gap-2">
+                                          <span className="px-1.5 py-0.5 bg-slate-800 text-slate-300 rounded text-[10px] font-bold uppercase tracking-wide">
+                                            {h.actionType.replace(/([A-Z])/g, ' $1').trim()}
+                                          </span>
+                                          <span className="text-[10px] text-slate-500 font-mono whitespace-nowrap">
+                                            {new Date(h.createdAt).toLocaleString()}
+                                          </span>
+                                        </div>
+                                        {/* Change lines */}
+                                        <ul className="space-y-0.5">
+                                          {changes.map((change: string, i: number) => (
+                                            <li key={i} className="text-slate-300 leading-snug flex items-start gap-1">
+                                              <span className="text-amber-500 flex-shrink-0">›</span>
+                                              <span>{change.trim()}</span>
+                                            </li>
+                                          ))}
+                                        </ul>
+                                        {/* Footer: actor */}
+                                        <div className="text-[10px] text-slate-500 border-t border-slate-800/60 pt-1">
+                                          By: <span className="font-semibold text-slate-400">{h.userName} ({h.userUsername})</span>
+                                        </div>
+                                      </div>
+                                    );
+                                  })}
+                                </div>
+                              )}
+                            </div>
+                          </td>
+                        </tr>
+                      )}
+                    </React.Fragment>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           </>
         )}
 
@@ -1205,32 +1276,29 @@ export default function AssetsPage() {
                   <div className="inline-flex w-full items-center gap-1 rounded-xl bg-slate-950/70 p-1 border border-slate-800">
                     <button
                       onClick={() => setDrawerTab('info')}
-                      className={`flex-1 py-1.5 px-2.5 rounded-lg text-[11px] font-semibold uppercase tracking-wider transition-all whitespace-nowrap ${
-                        drawerTab === 'info'
-                          ? 'bg-amber-500 text-slate-950 shadow-sm'
-                          : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/50'
-                      }`}
+                      className={`flex-1 py-1.5 px-2.5 rounded-lg text-[11px] font-semibold uppercase tracking-wider transition-all whitespace-nowrap ${drawerTab === 'info'
+                        ? 'bg-amber-500 text-slate-950 shadow-sm'
+                        : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/50'
+                        }`}
                     >
                       Specs
                     </button>
                     <button
                       onClick={() => setDrawerTab('history')}
-                      className={`flex-1 py-1.5 px-2.5 rounded-lg text-[11px] font-semibold uppercase tracking-wider transition-all whitespace-nowrap ${
-                        drawerTab === 'history'
-                          ? 'bg-amber-500 text-slate-950 shadow-sm'
-                          : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/50'
-                      }`}
+                      className={`flex-1 py-1.5 px-2.5 rounded-lg text-[11px] font-semibold uppercase tracking-wider transition-all whitespace-nowrap ${drawerTab === 'history'
+                        ? 'bg-amber-500 text-slate-950 shadow-sm'
+                        : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/50'
+                        }`}
                     >
                       History
                     </button>
                     {drawerAsset && (
                       <button
                         onClick={() => setDrawerTab('maintenance')}
-                        className={`flex-1 py-1.5 px-2.5 rounded-lg text-[11px] font-semibold uppercase tracking-wider transition-all whitespace-nowrap ${
-                          drawerTab === 'maintenance'
-                            ? 'bg-blue-500 text-white shadow-sm'
-                            : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/50'
-                        }`}
+                        className={`flex-1 py-1.5 px-2.5 rounded-lg text-[11px] font-semibold uppercase tracking-wider transition-all whitespace-nowrap ${drawerTab === 'maintenance'
+                          ? 'bg-blue-500 text-white shadow-sm'
+                          : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/50'
+                          }`}
                       >
                         Service
                       </button>
@@ -1238,11 +1306,10 @@ export default function AssetsPage() {
                     {(userRole === 'Super Admin' || userRole === 'Asset Officer') && drawerAsset?.status !== 'Obsolete' && drawerAsset?.status !== 'Auctioned' && (
                       <button
                         onClick={() => setDrawerTab('edit')}
-                        className={`flex-1 py-1.5 px-2.5 rounded-lg text-[11px] font-semibold uppercase tracking-wider transition-all whitespace-nowrap ${
-                          drawerTab === 'edit'
-                            ? 'bg-amber-500 text-slate-950 shadow-sm'
-                            : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/50'
-                        }`}
+                        className={`flex-1 py-1.5 px-2.5 rounded-lg text-[11px] font-semibold uppercase tracking-wider transition-all whitespace-nowrap ${drawerTab === 'edit'
+                          ? 'bg-amber-500 text-slate-950 shadow-sm'
+                          : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/50'
+                          }`}
                       >
                         Update
                       </button>
@@ -1250,11 +1317,10 @@ export default function AssetsPage() {
                     {(userRole === 'Super Admin' || userRole === 'Asset Officer') && drawerAsset?.status !== 'Obsolete' && drawerAsset?.status !== 'Auctioned' && (
                       <button
                         onClick={() => setDrawerTab('audit')}
-                        className={`flex-1 py-1.5 px-2.5 rounded-lg text-[11px] font-semibold uppercase tracking-wider transition-all whitespace-nowrap ${
-                          drawerTab === 'audit'
-                            ? 'bg-amber-500 text-slate-950 shadow-sm'
-                            : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/50'
-                        }`}
+                        className={`flex-1 py-1.5 px-2.5 rounded-lg text-[11px] font-semibold uppercase tracking-wider transition-all whitespace-nowrap ${drawerTab === 'audit'
+                          ? 'bg-amber-500 text-slate-950 shadow-sm'
+                          : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/50'
+                          }`}
                       >
                         Verify
                       </button>
@@ -1262,11 +1328,10 @@ export default function AssetsPage() {
                     {userRole === 'Super Admin' && drawerAsset?.status !== 'Obsolete' && drawerAsset?.status !== 'Auctioned' && (
                       <button
                         onClick={() => setDrawerTab('dispose')}
-                        className={`flex-1 py-1.5 px-2.5 rounded-lg text-[11px] font-semibold uppercase tracking-wider transition-all whitespace-nowrap ${
-                          drawerTab === 'dispose'
-                            ? 'bg-red-500 text-white shadow-sm'
-                            : 'text-slate-400 hover:text-red-400 hover:bg-slate-800/50'
-                        }`}
+                        className={`flex-1 py-1.5 px-2.5 rounded-lg text-[11px] font-semibold uppercase tracking-wider transition-all whitespace-nowrap ${drawerTab === 'dispose'
+                          ? 'bg-red-500 text-white shadow-sm'
+                          : 'text-slate-400 hover:text-red-400 hover:bg-slate-800/50'
+                          }`}
                       >
                         Dispose
                       </button>
@@ -1920,7 +1985,7 @@ export default function AssetsPage() {
           </div>
         </div>
       )}
-    {/* Bulk Edit Modal */}
+      {/* Bulk Edit Modal */}
       {showBulkEditModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-in fade-in duration-150">
           <div className="bg-slate-900 border border-slate-800 rounded-xl w-full max-w-md shadow-2xl overflow-hidden flex flex-col">

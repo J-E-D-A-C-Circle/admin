@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/db';
 import { assets, assetTransfers, regions, stations, users } from '@/db/schema';
-import { eq, and, or, gte, lte, sql } from 'drizzle-orm';
+import { eq, and, or, gte, lte, sql, like } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/mysql-core';
 import {
   verifyAuth,
@@ -27,6 +27,8 @@ export async function GET(req: NextRequest) {
     const regionId = searchParams.get('regionId');
     const stationId = searchParams.get('stationId');
     const categoryId = searchParams.get('categoryId');
+    const departmentId = searchParams.get('departmentId');
+    const subLocation = searchParams.get('subLocation')?.trim();
     const startDate = parseStartOfDay(searchParams.get('startDate'));
     const endDate = parseEndOfDay(searchParams.get('endDate'));
 
@@ -47,6 +49,13 @@ export async function GET(req: NextRequest) {
     }
 
     if (categoryId) conditions.push(eq(assets.categoryId, parseInt(categoryId, 10)));
+    if (departmentId) {
+      const deptId = parseInt(departmentId, 10);
+      conditions.push(
+        or(eq(assetTransfers.fromDepartmentId, deptId), eq(assetTransfers.toDepartmentId, deptId))
+      );
+    }
+    if (subLocation) conditions.push(like(assets.subLocation, `%${subLocation}%`));
     if (startDate) conditions.push(gte(assetTransfers.transferDate, startDate));
     if (endDate) conditions.push(lte(assetTransfers.transferDate, endDate));
 

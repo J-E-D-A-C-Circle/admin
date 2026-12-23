@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { db } from '@/db';
-import { assets, assetCategories, assetSubcategories, regions, stations, departments, employees, assetHistory, notifications } from '@/db/schema';
+import { assets, assetCategories, assetSubcategories, regions, stations, departments, employees, assetHistory, notifications, subLocations } from '@/db/schema';
 import { eq, and, or, like, sql, count as countFn, inArray } from 'drizzle-orm';
 import {
   verifyAuth,
@@ -65,6 +65,7 @@ export async function GET(req: NextRequest) {
     const regionId = searchParams.get('regionId');
     const stationId = searchParams.get('stationId');
     const departmentId = searchParams.get('departmentId');
+    const subLocation = searchParams.get('subLocation')?.trim();
     const ids = searchParams.get('ids');
     const { page, limit, offset } = clampPagination(searchParams.get('page'), searchParams.get('limit'), 50, 500);
 
@@ -88,6 +89,7 @@ export async function GET(req: NextRequest) {
     if (regionId && !scope.regionId) conditions.push(eq(assets.regionId, parseInt(regionId, 10)));
     if (stationId && !scope.stationId) conditions.push(eq(assets.stationId, parseInt(stationId, 10)));
     if (departmentId) conditions.push(eq(assets.departmentId, parseInt(departmentId, 10)));
+    if (subLocation) conditions.push(like(assets.subLocation, `%${subLocation}%`));
 
     if (search) {
       const term = `%${search}%`;
@@ -241,6 +243,7 @@ export async function POST(req: NextRequest) {
         const rawPv = rest.purchaseValue != null ? String(rest.purchaseValue).trim() : '';
         const normalizedPurchaseValue =
           rawPv !== '' && Number.isFinite(Number(rawPv)) ? Number(rawPv).toFixed(2) : null;
+        const normalizedSubLocation = rest.subLocation?.trim() || null;
 
         await tx.insert(assets).values({
           assetId,
@@ -251,10 +254,22 @@ export async function POST(req: NextRequest) {
           roadworthyExpiry: normalizeDateField(roadworthyExpiry),
           calibrationDueDate: normalizeDateField(calibrationDueDate),
           ...rest,
+          subLocation: normalizedSubLocation,
           purchaseValue: normalizedPurchaseValue,
           assignedEmployeeId: rest.assignedEmployeeId ?? null,
           status: 'Active',
         });
+
+        if (normalizedSubLocation) {
+          await tx
+            .insert(subLocations)
+            .values({
+              name: normalizedSubLocation,
+              stationId: rest.stationId,
+              departmentId: rest.departmentId,
+            })
+            .onDuplicateKeyUpdate({ set: { name: normalizedSubLocation } });
+        }
 
         await tx.insert(assetHistory).values({
           assetId,

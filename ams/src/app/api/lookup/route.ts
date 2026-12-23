@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/db';
-import { regions, stations, departments, employees, assetCategories, assetSubcategories, roles } from '@/db/schema';
+import { regions, stations, departments, employees, assetCategories, assetSubcategories, roles, subLocations } from '@/db/schema';
 import { eq, and } from 'drizzle-orm';
 import { verifyAuth, unauthorizedResponse } from '@/lib/auth-helper';
 import { ensureSchema } from '@/lib/ensureSchema';
@@ -73,6 +73,25 @@ export async function GET(req: NextRequest) {
       const data = await db.select().from(roles).orderBy(roles.name);
       return NextResponse.json(data);
     }
+    if (type === 'subLocations') {
+      const departmentId = searchParams.get('departmentId');
+      const conds = [];
+      if (stationId) conds.push(eq(subLocations.stationId, parseInt(stationId, 10)));
+      if (departmentId) conds.push(eq(subLocations.departmentId, parseInt(departmentId, 10)));
+      const data = await db
+        .select({
+          id: subLocations.id,
+          name: subLocations.name,
+          stationId: subLocations.stationId,
+          regionId: stations.regionId,
+          departmentId: subLocations.departmentId,
+        })
+        .from(subLocations)
+        .leftJoin(stations, eq(subLocations.stationId, stations.id))
+        .where(conds.length > 0 ? and(...conds) : undefined)
+        .orderBy(subLocations.name);
+      return NextResponse.json(data);
+    }
 
     // Default: return all lookup tables in a single payload to minimize roundtrips
     const [
@@ -83,6 +102,7 @@ export async function GET(req: NextRequest) {
       allSubcategories,
       allEmployees,
       allRoles,
+      rawSubLocations,
     ] = await Promise.all([
       db.select().from(regions).orderBy(regions.name),
       db
@@ -106,6 +126,17 @@ export async function GET(req: NextRequest) {
       db.select().from(assetSubcategories).orderBy(assetSubcategories.name),
       db.select().from(employees).orderBy(employees.name),
       db.select().from(roles).orderBy(roles.name),
+      db
+        .select({
+          id: subLocations.id,
+          name: subLocations.name,
+          stationId: subLocations.stationId,
+          regionId: stations.regionId,
+          departmentId: subLocations.departmentId,
+        })
+        .from(subLocations)
+        .leftJoin(stations, eq(subLocations.stationId, stations.id))
+        .orderBy(subLocations.name),
     ]);
 
     return NextResponse.json({
@@ -116,6 +147,7 @@ export async function GET(req: NextRequest) {
       subcategories: allSubcategories,
       employees: allEmployees,
       roles: allRoles,
+      subLocations: rawSubLocations,
     });
   } catch (err: any) {
     console.error('Lookup fetch error:', err);

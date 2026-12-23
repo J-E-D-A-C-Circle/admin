@@ -8,6 +8,7 @@ import {
   regions,
   stations,
   departments,
+  subLocations,
   employees,
   assetHistory,
   notifications,
@@ -183,8 +184,10 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
 
     try {
       const updated = await db.transaction(async (tx) => {
+        const normalizedSubLocation = rest.subLocation?.trim() || null;
         const updateSet: Record<string, any> = {
           ...rest,
+          subLocation: normalizedSubLocation,
           purchaseValue: normalizedPurchaseValue,
           status,
           assignedEmployeeId: assignedEmployeeId ?? null,
@@ -196,6 +199,17 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
         if (normCalibration !== undefined) updateSet.calibrationDueDate = normCalibration;
 
         await tx.update(assets).set(updateSet).where(eq(assets.assetId, assetId));
+
+        if (normalizedSubLocation) {
+          await tx
+            .insert(subLocations)
+            .values({
+              name: normalizedSubLocation,
+              stationId: existing.stationId,
+              departmentId: existing.departmentId,
+            })
+            .onDuplicateKeyUpdate({ set: { name: normalizedSubLocation } });
+        }
 
         const changes: string[] = [];
 
