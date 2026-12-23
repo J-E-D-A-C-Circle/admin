@@ -5,6 +5,7 @@ import { assets, assetVerifications, assetHistory, notifications, users } from '
 import { eq, and, sql, like, or, count as countFn } from 'drizzle-orm';
 import {
   verifyAuth,
+  hasPermission,
   getScopeWhere,
   isInCallerScope,
   isValidUploadUrl,
@@ -106,8 +107,8 @@ export async function POST(req: NextRequest) {
   try {
     const caller = await verifyAuth(req);
     if (!caller) return unauthorizedResponse();
-    if (caller.role !== 'Super Admin' && caller.role !== 'Asset Officer') {
-      return forbiddenResponse('Only Super Admins and Asset Officers can submit verification audits');
+    if (!(await hasPermission(caller, 'verifications.manage'))) {
+      return forbiddenResponse('Permission denied: your account cannot submit verification audits');
     }
 
     const body = await req.json();

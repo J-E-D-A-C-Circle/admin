@@ -5,6 +5,7 @@ import { db } from '@/db';
 import { users } from '@/db/schema';
 import {
   verifyAuth,
+  hasPermission,
   passwordPolicySchema,
   forbiddenResponse,
   unauthorizedResponse,
@@ -25,7 +26,7 @@ export async function POST(req: NextRequest) {
   try {
     const caller = await verifyAuth(req);
     if (!caller) return unauthorizedResponse();
-    if (caller.role !== 'Super Admin') return forbiddenResponse('Only Super Admins can register new users');
+    if (!(await hasPermission(caller, 'users.manage'))) return forbiddenResponse('Permission denied: your account cannot register new users');
 
     const body = await req.json();
     const parsed = registerSchema.safeParse(body);

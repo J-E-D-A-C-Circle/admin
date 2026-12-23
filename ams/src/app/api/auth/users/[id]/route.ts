@@ -6,6 +6,7 @@ import { users } from '@/db/schema';
 import { eq } from 'drizzle-orm';
 import {
   verifyAuth,
+  hasPermission,
   passwordPolicySchema,
   unauthorizedResponse,
   forbiddenResponse,
@@ -30,8 +31,8 @@ export async function PATCH(
   try {
     const caller = await verifyAuth(req);
     if (!caller) return unauthorizedResponse();
-    if (caller.role !== 'Super Admin') {
-      return forbiddenResponse('Only Super Admin can update users or reset passwords');
+    if (!(await hasPermission(caller, 'users.manage'))) {
+      return forbiddenResponse('Permission denied: your account cannot update users or reset passwords');
     }
 
     const { id } = await context.params;

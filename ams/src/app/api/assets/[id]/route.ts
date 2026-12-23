@@ -16,6 +16,7 @@ import {
 import { eq, and } from 'drizzle-orm';
 import {
   verifyAuth,
+  hasPermission,
   getScopeWhere,
   isInCallerScope,
   unauthorizedResponse,
@@ -135,8 +136,8 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
     await ensureSchema();
     const caller = await verifyAuth(req);
     if (!caller) return unauthorizedResponse();
-    if (caller.role !== 'Super Admin' && caller.role !== 'Asset Officer') {
-      return forbiddenResponse('Permission denied to update assets');
+    if (!(await hasPermission(caller, 'assets.edit'))) {
+      return forbiddenResponse('Permission denied: your account cannot update assets');
     }
 
     const { id: rawAssetId } = await params;
@@ -329,8 +330,8 @@ export async function DELETE(req: NextRequest, { params }: { params: Promise<{ i
   try {
     const caller = await verifyAuth(req);
     if (!caller) return unauthorizedResponse();
-    if (caller.role !== 'Super Admin') {
-      return forbiddenResponse('Only Super Admins can delete assets');
+    if (!(await hasPermission(caller, 'assets.delete'))) {
+      return forbiddenResponse('Permission denied: your account cannot delete assets');
     }
 
     const { id: rawAssetId } = await params;

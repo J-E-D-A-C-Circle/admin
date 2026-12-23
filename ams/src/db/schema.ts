@@ -243,3 +243,16 @@ export const subLocations = mysqlTable('sub_locations', {
   departmentId: int('department_id').notNull().references(() => departments.id, { onDelete: 'cascade' }),
   createdAt: datetime('created_at').default(sql`CURRENT_TIMESTAMP`).notNull(),
 });
+
+export const userPermissions = mysqlTable(
+  'user_permissions',
+  {
+    userId: int('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+    permissionKey: varchar('permission_key', { length: 64 }).notNull(),
+    allowed: boolean('allowed').notNull(),
+    updatedAt: datetime('updated_at').default(sql`CURRENT_TIMESTAMP`).notNull(),
+  },
+  (table) => ({
+    pk: primaryKey({ columns: [table.userId, table.permissionKey] }),
+  })
+);

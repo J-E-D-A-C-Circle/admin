@@ -2,8 +2,14 @@ import { NextRequest, NextResponse } from 'next/server';
 import jwt from 'jsonwebtoken';
 import { z } from 'zod';
 import { db } from '@/db';
-import { users, roles } from '@/db/schema';
+import { users, roles, userPermissions } from '@/db/schema';
 import { eq } from 'drizzle-orm';
+import {
+  resolveEffectivePermissions,
+  type PermissionKey,
+  type PermissionMap,
+} from '@/lib/permissions';
+import { ensureSchema } from '@/lib/ensureSchema';
 
 const JWT_SECRET = process.env.JWT_SECRET || 'super-secure-dvla-dams-jwt-secret-key-2026';
 if (process.env.NODE_ENV === 'production' && !process.env.JWT_SECRET) {
@@ -86,6 +92,38 @@ export function unauthorizedResponse(message = 'Unauthorized') {
 
 export function checkRole(user: JwtPayload, allowedRoles: string[]): boolean {
   return allowedRoles.includes(user.role);
+}
+
+export async function getUserEffectivePermissions(
+  userId: number,
+  roleName: string,
+): Promise<{ effective: PermissionMap; overrides: Record<string, boolean> }> {
+  await ensureSchema();
+  const rows = await db
+    .select({
+      permissionKey: userPermissions.permissionKey,
+      allowed: userPermissions.allowed,
+    })
+    .from(userPermissions)
+    .where(eq(userPermissions.userId, userId));
+
+  const overrides: Record<string, boolean> = {};
+  for (const r of rows) {
+    overrides[r.permissionKey] = Boolean(r.allowed);
+  }
+
+  return {
+    effective: resolveEffectivePermissions(roleName, rows),
+    overrides,
+  };
+}
+
+export async function hasPermission(
+  user: JwtPayload,
+  permission: PermissionKey,
+): Promise<boolean> {
+  const { effective } = await getUserEffectivePermissions(user.sub, user.role);
+  return Boolean(effective[permission]);
 }
 
 export function generateToken(payload: Omit<JwtPayload, 'iat' | 'exp'>): string {

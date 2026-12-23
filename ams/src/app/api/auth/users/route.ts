@@ -2,14 +2,14 @@ import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/db';
 import { users, roles, regions, stations } from '@/db/schema';
 import { eq } from 'drizzle-orm';
-import { verifyAuth, forbiddenResponse, unauthorizedResponse } from '@/lib/auth-helper';
+import { verifyAuth, hasPermission, forbiddenResponse, unauthorizedResponse } from '@/lib/auth-helper';
 import { ensureSchema } from '@/lib/ensureSchema';
 
 export async function GET(req: NextRequest) {
   try {
     const caller = await verifyAuth(req);
     if (!caller) return unauthorizedResponse();
-    if (caller.role !== 'Super Admin') return forbiddenResponse('Access restricted to Super Admins');
+    if (!(await hasPermission(caller, 'users.manage'))) return forbiddenResponse('Permission denied: your account cannot view user accounts');
     await ensureSchema();
 
     const allUsers = await db

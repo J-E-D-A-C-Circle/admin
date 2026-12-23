@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/db';
 import { assets, assetHistory, auditLogs, subLocations } from '@/db/schema';
-import { verifyAuth, isInCallerScope, extractClientIp } from '@/lib/auth-helper';
+import { verifyAuth, hasPermission, isInCallerScope, extractClientIp } from '@/lib/auth-helper';
 import { generateAssetId } from '@/lib/asset-id';
 import { inArray, or } from 'drizzle-orm';
 import { ensureSchema } from '@/lib/ensureSchema';
@@ -26,8 +26,8 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ message: 'Unauthorized' }, { status: 401 });
     }
 
-    if (user.role !== 'Super Admin' && user.role !== 'Asset Officer') {
-      return NextResponse.json({ message: 'Forbidden: Insufficient permissions' }, { status: 403 });
+    if (!(await hasPermission(user, 'assets.create'))) {
+      return NextResponse.json({ message: 'Forbidden: your account cannot import assets' }, { status: 403 });
     }
 
     const { items } = await req.json();

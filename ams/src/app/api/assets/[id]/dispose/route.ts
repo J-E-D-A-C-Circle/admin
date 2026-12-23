@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { db } from '@/db';
 import { assets, disposals, assetHistory, auditLogs } from '@/db/schema';
 import { eq } from 'drizzle-orm';
-import { verifyAuth, extractClientIp, unauthorizedResponse, forbiddenResponse } from '@/lib/auth-helper';
+import { verifyAuth, hasPermission, extractClientIp, unauthorizedResponse, forbiddenResponse } from '@/lib/auth-helper';
 import { decodeAssetIdParam } from '@/lib/utils';
 
 const disposeSchema = z.object({
@@ -17,7 +17,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   try {
     const caller = await verifyAuth(req);
     if (!caller) return unauthorizedResponse();
-    if (caller.role !== 'Super Admin') return forbiddenResponse('Only Super Admins can dispose of assets');
+    if (!(await hasPermission(caller, 'assets.dispose'))) return forbiddenResponse('Permission denied: your account cannot dispose of assets');
 
     const { id: rawId } = await params;
     const id = decodeAssetIdParam(rawId);

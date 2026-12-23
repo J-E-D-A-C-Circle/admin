@@ -16,6 +16,7 @@ import { eq, and, sql, like, or, inArray, desc, count as countFn, type SQL } fro
 import { alias } from 'drizzle-orm/mysql-core';
 import {
   verifyAuth,
+  hasPermission,
   getScopeWhere,
   isInCallerScope,
   clampPagination,
@@ -163,8 +164,8 @@ export async function POST(req: NextRequest) {
   try {
     const caller = await verifyAuth(req);
     if (!caller) return unauthorizedResponse();
-    if (caller.role !== 'Super Admin' && caller.role !== 'Asset Officer') {
-      return forbiddenResponse('Permission denied to initiate asset transfers');
+    if (!(await hasPermission(caller, 'transfers.manage'))) {
+      return forbiddenResponse('Permission denied: your account cannot initiate asset transfers');
     }
 
     const body = await req.json();

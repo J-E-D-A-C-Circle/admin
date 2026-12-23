@@ -347,6 +347,42 @@ export const api = {
     return handleResponse(res);
   },
 
+  // Per-account RBAC Permissions
+  async getMyPermissions(): Promise<{
+    userId: number;
+    role: string;
+    permissions: Record<string, boolean>;
+    overrides: Record<string, boolean>;
+  }> {
+    const res = await fetch(`${BASE_URL}/auth/me/permissions`, { headers: getHeaders() });
+    return handleResponse(res);
+  },
+
+  async getUserPermissions(userId: number): Promise<{
+    userId: number;
+    username: string;
+    name: string;
+    role: string;
+    defaults: Record<string, boolean>;
+    permissions: Record<string, boolean>;
+    overrides: Record<string, boolean>;
+  }> {
+    const res = await fetch(`${BASE_URL}/auth/users/${userId}/permissions`, { headers: getHeaders() });
+    return handleResponse(res);
+  },
+
+  async updateUserPermissions(
+    userId: number,
+    payload: { permissions?: Record<string, boolean>; resetToDefaults?: boolean }
+  ): Promise<any> {
+    const res = await fetch(`${BASE_URL}/auth/users/${userId}/permissions`, {
+      method: 'PUT',
+      headers: getHeaders(),
+      body: JSON.stringify(payload),
+    });
+    return handleResponse(res);
+  },
+
   // Bulk import
   async importAssets(payload: { items: any[] }): Promise<{ message: string; count: number }> {
     const res = await fetch(`${BASE_URL}/assets/import`, {

@@ -5,6 +5,7 @@ import { assets, assetCategories, assetSubcategories, regions, stations, departm
 import { eq, and, or, like, sql, count as countFn, inArray, isNotNull, isNull, ne } from 'drizzle-orm';
 import {
   verifyAuth,
+  hasPermission,
   getScopeWhere,
   isInCallerScope,
   clampPagination,
@@ -195,8 +196,8 @@ export async function POST(req: NextRequest) {
     await ensureSchema();
     const caller = await verifyAuth(req);
     if (!caller) return unauthorizedResponse();
-    if (caller.role !== 'Super Admin' && caller.role !== 'Asset Officer') {
-      return forbiddenResponse('Only Super Admins and Asset Officers can register new assets');
+    if (!(await hasPermission(caller, 'assets.create'))) {
+      return forbiddenResponse('Permission denied: your account cannot register new assets');
     }
 
     const body = await req.json();

@@ -566,6 +566,18 @@ async function runSchemaMigrations() {
         `CREATE INDEX idx_assets_old_asset_id ON assets (old_asset_id)`
       );
     }
+
+    // 18. Ensure per-account RBAC user_permissions table exists
+    await poolConnection.query(`
+      CREATE TABLE IF NOT EXISTS user_permissions (
+        user_id INT NOT NULL,
+        permission_key VARCHAR(64) NOT NULL,
+        allowed BOOLEAN NOT NULL,
+        updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        PRIMARY KEY (user_id, permission_key),
+        CONSTRAINT fk_user_permissions_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+      )
+    `);
   } catch (err) {
     console.error('ensureSchema warning:', err);
     // Reset so a subsequent request can retry if DB was warming up

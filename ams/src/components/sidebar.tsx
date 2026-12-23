@@ -21,6 +21,8 @@ import {
   History,
   LayoutGrid,
 } from 'lucide-react';
+import { api } from '@/lib/api';
+import { type PermissionKey } from '@/lib/permissions';
 
 interface SidebarProps {
   onCollapseChange?: (collapsed: boolean) => void;
@@ -34,6 +36,7 @@ interface NavItem {
   href: string;
   icon: React.ComponentType<{ className?: string }>;
   roles?: string[];
+  permission?: PermissionKey;
   badge?: string;
 }
 
@@ -54,24 +57,24 @@ const NAV_GROUPS: NavGroup[] = [
     group: 'Asset Operations',
     items: [
       { name: 'Asset Registry', href: '/assets', icon: Package },
-      { name: 'Register Asset', href: '/assets/register', icon: PlusCircle, roles: ['Super Admin', 'Asset Officer'] },
+      { name: 'Register Asset', href: '/assets/register', icon: PlusCircle, roles: ['Super Admin', 'Asset Officer'], permission: 'assets.create' },
       { name: 'Asset Transfers', href: '/transfers', icon: ArrowRightLeft },
-      { name: 'Batch CSV Import', href: '/import', icon: FileSpreadsheet, roles: ['Super Admin', 'Asset Officer'] },
+      { name: 'Batch CSV Import', href: '/import', icon: FileSpreadsheet, roles: ['Super Admin', 'Asset Officer'], permission: 'assets.create' },
     ],
   },
   {
     group: 'Audit & Reporting',
     items: [
-      { name: 'Audit Trail Logs', href: '/audit-logs', icon: History, roles: ['Super Admin', 'Auditor'] },
+      { name: 'Audit Trail Logs', href: '/audit-logs', icon: History, roles: ['Super Admin', 'Auditor'], permission: 'audit.view' },
       { name: 'Verifications', href: '/verifications', icon: ClipboardCheck },
-      { name: 'Executive Reports', href: '/reports', icon: FileText },
+      { name: 'Executive Reports', href: '/reports', icon: FileText, permission: 'reports.view' },
     ],
   },
   {
     group: 'Administration',
     items: [
       { name: 'Authority Settings', href: '/settings', icon: Settings },
-      { name: 'CMS', href: '/settings/lookups', icon: Layers, roles: ['Super Admin'] },
+      { name: 'CMS', href: '/settings/lookups', icon: Layers, roles: ['Super Admin'], permission: 'lookups.manage' },
     ],
   },
 ];
@@ -87,6 +90,7 @@ export default function Sidebar({
   const [collapsed, setCollapsed] = useState(false);
   const [userRole, setUserRole] = useState<string>('');
   const [userName, setUserName] = useState<string>('');
+  const [permissions, setPermissions] = useState<Record<string, boolean> | null>(null);
   const [portalUrl, setPortalUrl] = useState(
     process.env.NEXT_PUBLIC_PORTAL_URL || 'http://localhost:3000'
   );
@@ -103,6 +107,12 @@ export default function Sidebar({
         setUserName(parsed.name || parsed.username || '');
       } catch (e) {}
     }
+    api
+      .getMyPermissions()
+      .then((res) => {
+        if (res?.permissions) setPermissions(res.permissions);
+      })
+      .catch(() => {});
   }, []);
 
   const toggleCollapse = () => {
@@ -208,9 +218,12 @@ export default function Sidebar({
         {/* Navigation Groups */}
         <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           {NAV_GROUPS.map((group) => {
-            const visibleItems = group.items.filter(
-              (item) => !item.roles || (userRole && item.roles.includes(userRole))
-            );
+            const visibleItems = group.items.filter((item) => {
+              if (item.permission && permissions) {
+                return Boolean(permissions[item.permission]);
+              }
+              return !item.roles || (userRole && item.roles.includes(userRole));
+            });
             if (visibleItems.length === 0) return null;
 
             return (
